@@ -91,3 +91,15 @@ jobs:
           path: dist/*.dmg
           if-no-files-found: error
           retention-days: 7
+
+  app-store:
+    name: Mac App Store build
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Archive and verify
+        run: ./scripts/app-store.sh check

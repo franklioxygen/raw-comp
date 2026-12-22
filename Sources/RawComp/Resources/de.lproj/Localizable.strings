@@ -281,6 +281,8 @@
 "menu.save_session" = "Sitzung sichern …";
 "menu.open_recent" = "Benutzte Sitzungen";
 "menu.export" = "Vergleich exportieren …";
+"menu.help" = "RawComp-Hilfe";
+"menu.privacy_policy" = "Datenschutzerklärung";
 "menu.compare" = "Vergleichen";
 "toolbar.layout" = "Anordnung";
 "toolbar.session" = "Sitzung";

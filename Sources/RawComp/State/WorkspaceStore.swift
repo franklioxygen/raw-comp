@@ -1217,6 +1217,7 @@ final class WorkspaceStore {
         restoringViewport: ViewportState? = nil,
         activates: Bool = true
     ) {
+        let url = FileAccessStore.shared.restore(url)
         pane.loadToken = UUID()
         let loadToken = pane.loadToken
         if activates {
@@ -1245,6 +1246,7 @@ final class WorkspaceStore {
             await ImageDecodeRenderer.shared.invalidate(url: url)
             do {
                 let image = try await imageLoader.loadImage(from: url)
+                FileAccessStore.shared.remember(url)
                 await MainActor.run { [weak self] in
                     guard let self, pane.loadToken == loadToken else {
                         return
@@ -1500,6 +1502,7 @@ final class WorkspaceStore {
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             let data = try encoder.encode(document)
             try data.write(to: url, options: .atomic)
+            FileAccessStore.shared.remember(url)
             RecentSessionsStore.record(url)
             reloadRecentSessions()
             statusMessage = L10n.string("status.session_saved", url.lastPathComponent)
@@ -1510,11 +1513,13 @@ final class WorkspaceStore {
 
     @discardableResult
     func loadSession(from url: URL) -> Bool {
+        let url = FileAccessStore.shared.restore(url)
         do {
             let data = try Data(contentsOf: url)
             let raw = try JSONDecoder().decode(ComparisonSessionDocument.self, from: data)
             let document = ComparisonSessionDocument.migrate(raw)
             applySessionDocument(document)
+            FileAccessStore.shared.remember(url)
             RecentSessionsStore.record(url)
             reloadRecentSessions()
             statusMessage = L10n.string("status.session_loaded", url.lastPathComponent)

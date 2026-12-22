@@ -99,12 +99,19 @@ struct WorkspaceCommands: Commands {
                 .disabled(!store.showsTwoPaneDeltaReadout)
         }
 
+        CommandGroup(replacing: .help) {
+            Link(L10n.string("menu.help"), destination: AppLinks.help)
+            Link(L10n.string("menu.privacy_policy"), destination: AppLinks.privacyPolicy)
+        }
+
+        #if canImport(Sparkle)
         CommandGroup(after: .appInfo) {
             if settingsController.canManageAutoUpdate {
                 Button(L10n.string("settings.check_updates"), action: settingsController.checkForUpdates)
                     .disabled(!settingsController.canCheckForUpdates)
             }
         }
+        #endif
     }
 
     private func modeItems(_ modes: [CompareMode]) -> some View {

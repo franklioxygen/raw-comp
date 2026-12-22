@@ -529,3 +529,29 @@ private func mouseEvent(_ type: NSEvent.EventType, at point: CGPoint, in window:
         window.close()
     }
 }
+
+@Test func fileAccessStoreFindsAMovedFileAfterRelaunch() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let storage = directory.appending(path: "Access/FileAccess.plist")
+    let original = directory.appending(path: "Original.jpg")
+    let moved = directory.appending(path: "Moved.jpg")
+    try Data("image".utf8).write(to: original)
+
+    FileAccessStore(storageURL: storage).remember(original)
+    try FileManager.default.moveItem(at: original, to: moved)
+
+    // A new store has only what was saved, like the app after a relaunch.
+    let restored = FileAccessStore(storageURL: storage).restore(original)
+    #expect(restored.lastPathComponent == "Moved.jpg")
+    #expect(try Data(contentsOf: restored) == Data("image".utf8))
+}
+
+@Test func fileAccessStoreLeavesUnknownFilesAlone() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let missing = directory.appending(path: "Missing.jpg")
+
+    #expect(FileAccessStore(storageURL: directory.appending(path: "FileAccess.plist")).restore(missing) == missing)
+    #expect(FileAccessStore(storageURL: nil).restore(missing) == missing)
+}

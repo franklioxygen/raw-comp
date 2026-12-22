@@ -1,17 +1,23 @@
-import Sparkle
 import SwiftUI
 import os.log
+#if canImport(Sparkle)
+import Sparkle
+#endif
 
 @main
 struct RawCompApp: App {
     @State private var workspaceStore = WorkspaceStore()
     @State private var settingsController: AppSettingsController
+    #if canImport(Sparkle)
     private let updaterController: SPUStandardUpdaterController?
+    #endif
 
     init() {
-        let settingsController = AppSettingsController(updater: nil)
+        let settingsController = AppSettingsController()
         _settingsController = State(initialValue: settingsController)
 
+        // The App Store build comes without Sparkle; the store updates it.
+        #if canImport(Sparkle)
         let updaterController = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
         self.updaterController = updaterController
 
@@ -25,6 +31,7 @@ struct RawCompApp: App {
         }
 
         settingsController.attachUpdater(updater)
+        #endif
     }
 
     var body: some Scene {
@@ -48,6 +55,8 @@ struct RawCompApp: App {
     }
 }
 
+#if canImport(Sparkle)
 private extension Logger {
     static let updater = Logger(subsystem: "com.rawcomp.app", category: "updater")
 }
+#endif

@@ -281,6 +281,8 @@
 "menu.save_session" = "存储会话…";
 "menu.open_recent" = "打开最近使用";
 "menu.export" = "导出比较结果…";
+"menu.help" = "RawComp 帮助";
+"menu.privacy_policy" = "隐私政策";
 "menu.compare" = "比较";
 "toolbar.layout" = "布局";
 "toolbar.session" = "会话";

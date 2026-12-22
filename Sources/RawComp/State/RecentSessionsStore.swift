@@ -10,7 +10,7 @@ enum RecentSessionsStore {
         }
 
         return paths.compactMap { path in
-            let url = URL(fileURLWithPath: path)
+            let url = FileAccessStore.shared.restore(URL(fileURLWithPath: path))
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
     }
