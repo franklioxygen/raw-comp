@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # A newer push makes the older run of a pull request pointless; every commit on main is checked.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Translations, version and scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check translations
+        run: python3 scripts/check_l10n.py
+
+      - name: Check that both version files agree
+        run: python3 scripts/check_version.py
+
+      - name: Check shell scripts
+        run: shellcheck --severity=warning scripts/*.sh
+
+  test:
+    name: Test (Xcode ${{ matrix.xcode }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest compiler the package supports, and the newest one on this runner.
+        xcode: ["16.4", "26.3"]
+    # Not macos-latest: jobs for it have waited for a free machine until GitHub cancelled them.
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Build
+        run: swift build --build-tests
+
+      - name: Test
+        run: swift test --skip-build
+
+  package:
+    name: Package and launch
+    # Same runner, Xcode and commands as the release workflow, so problems show up before a tag is
+    # pushed. Change them together.
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build archive
+        run: |
+          xcodebuild \
+            -scheme RawComp \
+            -destination "generic/platform=macOS" \
+            -archivePath .build/archive/RawComp.xcarchive \
+            -derivedDataPath .build/archive-derived \
+            -quiet \
+            archive
+
+      - name: Package app
+        run: ./scripts/package-app.sh
+
+      - name: Launch the packaged app
+        run: ./scripts/smoke-test-app.sh dist/RawComp.app
+
+      - name: Package disk image
+        run: ./scripts/package-dmg.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RawComp-${{ github.event.pull_request.number || github.ref_name }}
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 7
