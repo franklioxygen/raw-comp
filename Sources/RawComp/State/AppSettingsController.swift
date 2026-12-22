@@ -1,7 +1,9 @@
 import Foundation
 import Observation
-import Sparkle
 import SwiftUI
+#if canImport(Sparkle)
+import Sparkle
+#endif
 
 enum AppTheme: String, CaseIterable, Identifiable {
     case system
@@ -177,6 +179,7 @@ final class AppSettingsController {
         }
     }
 
+    #if canImport(Sparkle)
     private(set) var autoUpdateEnabled = false
     private(set) var canManageAutoUpdate = false
     private(set) var canCheckForUpdates = false
@@ -184,13 +187,12 @@ final class AppSettingsController {
     private weak var updater: SPUUpdater?
     private var canCheckObservation: NSKeyValueObservation?
     private var automaticChecksObservation: NSKeyValueObservation?
+    #endif
 
-    init(updater: SPUUpdater?) {
+    init() {
         theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: Self.themeKey) ?? "") ?? .system
         language = AppLanguage(rawValue: UserDefaults.standard.string(forKey: Self.languageKey) ?? "") ?? .system
         Self.applyBundleLanguagePreference(language)
-
-        connectToUpdater(updater)
     }
 
     var colorScheme: ColorScheme? {
@@ -201,6 +203,7 @@ final class AppSettingsController {
         language.locale
     }
 
+    #if canImport(Sparkle)
     func setAutoUpdateEnabled(_ enabled: Bool) {
         guard let updater else {
             autoUpdateEnabled = false
@@ -216,10 +219,6 @@ final class AppSettingsController {
     }
 
     func attachUpdater(_ updater: SPUUpdater?) {
-        connectToUpdater(updater)
-    }
-
-    private func connectToUpdater(_ updater: SPUUpdater?) {
         self.updater = updater
         canCheckObservation = nil
         automaticChecksObservation = nil
@@ -247,6 +246,7 @@ final class AppSettingsController {
             }
         }
     }
+    #endif
 
     private static func applyBundleLanguagePreference(_ language: AppLanguage) {
         if let languages = language.bundleLanguagePreferences {

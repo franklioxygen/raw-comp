@@ -25,6 +25,7 @@ struct SettingsView: View {
                     }
             }
 
+            #if canImport(Sparkle)
             Section {
                 Toggle(
                     L10n.string("settings.autoupdate"),
@@ -49,6 +50,14 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            #else
+            Section {
+                LabeledContent(
+                    L10n.string("settings.software_version"),
+                    value: L10n.string("settings.version", AppVersion.marketingVersion, AppVersion.buildNumber)
+                )
+            }
+            #endif
         }
         .formStyle(.grouped)
         .frame(width: 480)

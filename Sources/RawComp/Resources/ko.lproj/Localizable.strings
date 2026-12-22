@@ -281,6 +281,8 @@
 "menu.save_session" = "세션 저장…";
 "menu.open_recent" = "최근 사용 열기";
 "menu.export" = "비교 내보내기…";
+"menu.help" = "RawComp 도움말";
+"menu.privacy_policy" = "개인정보 처리방침";
 "menu.compare" = "비교";
 "toolbar.layout" = "레이아웃";
 "toolbar.session" = "세션";

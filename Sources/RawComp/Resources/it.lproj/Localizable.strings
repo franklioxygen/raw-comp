@@ -281,6 +281,8 @@
 "menu.save_session" = "Salva sessione…";
 "menu.open_recent" = "Apri recenti";
 "menu.export" = "Esporta confronto…";
+"menu.help" = "Aiuto RawComp";
+"menu.privacy_policy" = "Informativa sulla privacy";
 "menu.compare" = "Confronta";
 "toolbar.layout" = "Disposizione";
 "toolbar.session" = "Sessione";

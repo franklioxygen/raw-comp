@@ -281,6 +281,8 @@
 "menu.save_session" = "セッションを保存…";
 "menu.open_recent" = "最近使った項目を開く";
 "menu.export" = "比較を書き出す…";
+"menu.help" = "RawCompヘルプ";
+"menu.privacy_policy" = "プライバシーポリシー";
 "menu.compare" = "比較";
 "toolbar.layout" = "レイアウト";
 "toolbar.session" = "セッション";

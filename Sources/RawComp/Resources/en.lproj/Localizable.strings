@@ -300,6 +300,8 @@
 "menu.save_session" = "Save Session…";
 "menu.open_recent" = "Open Recent";
 "menu.export" = "Export Comparison…";
+"menu.help" = "RawComp Help";
+"menu.privacy_policy" = "Privacy Policy";
 "menu.compare" = "Compare";
 "toolbar.layout" = "Layout";
 "toolbar.session" = "Session";

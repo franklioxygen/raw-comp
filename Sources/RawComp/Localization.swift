@@ -1,6 +1,13 @@
 import Foundation
 import SwiftUI
 
+#if !SWIFT_PACKAGE
+extension Bundle {
+    /// SwiftPM puts the resources into a bundle of their own, the App Store project into the app.
+    static var module: Bundle { .main }
+}
+#endif
+
 enum L10n {
     private static let languageKey = "app.language"
 
