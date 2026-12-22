@@ -16,7 +16,11 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-latest
+    # Same runner and Xcode as the packaging job in ci.yml: a release is built the way it was checked.
+    # Not macos-latest: jobs for it have waited for a free machine until GitHub cancelled them.
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app
     steps:
       - uses: actions/checkout@v4
         with:

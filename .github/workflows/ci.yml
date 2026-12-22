@@ -57,7 +57,8 @@ jobs:
 
   package:
     name: Package and launch
-    # Same commands as the release workflow, so problems show up before a tag is pushed.
+    # Same runner, Xcode and commands as the release workflow, so problems show up before a tag is
+    # pushed. Change them together.
     runs-on: macos-15
     timeout-minutes: 20
     env:
