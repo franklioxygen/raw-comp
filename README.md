@@ -1,102 +1,85 @@
-# RawComp
+<p align="center">
+  <img width="128" height="128" alt="RawComp app icon" src="https://github.com/user-attachments/assets/f243fc9f-c521-4b75-a801-7424d81ad1ad" />
+</p>
+
+<h1 align="center">RawComp</h1>
 
 <p align="center">
-<img width="300" height="300" alt="Gemini_Generated_Image_abysf5abysf5abys" src="https://github.com/user-attachments/assets/f243fc9f-c521-4b75-a801-7424d81ad1ad" />
+  <strong>See exactly how your photos differ.</strong><br />
+  A Mac app that compares 2 to 6 images side by side, down to the pixel.
 </p>
 
 <p align="center">
-  <a href="README.zh-CN.md">中文文档</a>
+  <a href="https://github.com/franklioxygen/raw-comp/releases/latest"><strong>Download for macOS</strong></a>
+  &nbsp;·&nbsp;
+  <a href="README.zh-CN.md">中文</a>
 </p>
-
-RawComp is a macOS app for comparing multiple images side by side.
-
-It is built for photographers, retouchers, and reviewers who need to inspect subtle differences between RAW files, compressed exports, edits, crops, sharpness, color, and local detail.
 
 <p align="center">
-  <img width="590" height="362"  alt="Screenshot 2026-06-03 at 2 41 35 PM" src="https://github.com/user-attachments/assets/82511702-10fa-4c17-99f3-e6c6a27de943" />
+  <img width="900" alt="The same photo at two JPEG qualities, side by side at 200%" src="docs/images/side-by-side.en.webp" />
 </p>
 
+Which export is sharper? How much did compression cost? Which of two edits holds the shadows better? Open the files together and zoom in: every image moves in step, so you are always looking at the same spot.
 
-## What You Can Do
+RawComp is for photographers, retouchers and anyone who has to choose between nearly identical images. It only compares. Your files are never changed.
 
-- Compare `2`, `3`, `4`, or `6` images in one window.
-- Open standard image formats and many common camera RAW formats.
-- Zoom, pan, rotate, fit-to-window, and jump to `100%`.
-- Link or unlink pane movement so all images move together or independently.
-- Mark a synchronized highlight region to call attention to matching detail areas.
-- Apply shared, non-destructive comparison adjustments across all loaded panes (Light, tone curve, color, B&W, presence, noise, optics, geometry).
-- Use professional compare modes: clipping overlay, edge map, false color, noise emphasis, absolute difference, Delta E, blink, and wipe (2-up).
-- Save and reopen `.rawcomp` comparison sessions with layout restoration; export the comparison grid as PNG or TIFF using each pane's current zoomed viewport.
-- Inspect histogram, pixel readout, and file metadata for the active pane.
+## Ways to Compare
 
-## Current Status
+Switch views with one click in the bar above the images.
 
-RawComp is a focused comparison tool in active development.
+### Wipe
 
-What works well now:
+Drag the divider across the picture to go from one version to the other.
 
-- Multi-pane side-by-side viewing (2 / 3 / 4 / 6)
-- Linked or free viewport inspection
-- Synchronized highlight region
-- Sectioned comparison inspector with bypass, presets, and autosave
-- Histogram, clipping indicators, and cursor readout
-- Compare modes including difference, wipe, and blink (2-up layout)
-- Session save/open with multi-pane layout restoration, and comparison export from the current viewport
-- Metadata inspection and 9 UI languages
+<img width="900" alt="Wipe view with a divider between the original and the compressed photo" src="docs/images/wipe.en.webp" />
 
-What is still planned (see [product spec](documents/rawcomp-product-spec.md)):
+### Difference
 
-- Deeper RAW decoding with LibRaw
-- Folder browser / filmstrip workflow
-- Ratings and flags in sessions
-- Manufacturer lens profiles and calibrated flat-field workflows
+Everything that is the same turns black. Whatever is left is what changed, and **Gain** makes it brighter.
 
-Adjustment-system details: [comparison-adjustments-dev-spec.md](documents/comparison-adjustments-dev-spec.md)
+<img width="900" alt="Difference view showing what compression changed in the photo" src="docs/images/difference.en.webp" />
 
-## Supported Formats
+### Edges
 
-RawComp is designed to work with compressed images and broad RAW camera formats.
+Shows only outlines and texture, to judge sharpness. Here the compressed version on the right gives itself away with blocks in the water.
 
-Target extensions currently recognized:
+<img width="900" alt="Edges view of both photos, with compression blocks visible in the water on the right" src="docs/images/edges.en.webp" />
 
-- RAW and camera formats:
-  `dng`, `arw`, `srf`, `sr2`, `cr2`, `cr3`, `crw`, `nef`, `nrw`, `raf`, `rw2`, `rw1`, `orf`, `ori`, `pef`, `ptx`, `kdc`, `dcr`, `k25`, `erf`, `mef`, `mos`, `iiq`, `3fr`, `fff`, `x3f`, `srw`, `bay`, `cap`, `tif`, `tiff`
-- Standard formats:
-  `jpg`, `jpeg`, `png`, `webp`, `heic`, `heif`, `gif`, `tif`, `tiff`
+### And more
 
-Important note:
+| View | Good for |
+| --- | --- |
+| **Side by Side** | Looking at 2, 3, 4 or 6 images at once |
+| **Blink** | Spotting small shifts and retouching, by flipping between two images |
+| **ΔE** | Finding where colors differ to the eye |
+| **Luma** | Judging brightness without being distracted by color |
+| **Clipping** | Finding blown highlights and blocked shadows |
+| **False Color** | Comparing exposure |
+| **Noise** | Comparing grain and noise reduction |
 
-The current build uses macOS image decoders and Quick Look preview fallback. That means support for some RAW files depends on what the local system can decode or preview. Some RAW files may open as previews rather than full decoded sensor data in the current version.
+Wipe, Blink, Difference and ΔE compare two images, so they need the 2-pane layout.
 
-## macOS Requirements
+## Also Useful
 
-- macOS 14 or newer
-- Xcode with Swift 6 support if you want to run from source
+- **Bring out hidden differences.** Lift the shadows or add contrast to all images at once. Every image is treated the same, so the comparison stays fair. Hold `\` to see the originals.
+- **Check the numbers.** Read the histogram, pixel values and camera settings of each image.
+- **Point something out.** Mark a region and it is highlighted in every image.
+- **Pick up where you left off.** Save a comparison as a session, or export what you see as PNG or TIFF.
+- **Use it in your language.** English, Chinese, French, German, Italian, Japanese, Korean, Portuguese and Spanish.
 
-## Download
+## Install
 
-Download the latest build from [Releases](https://github.com/franklioxygen/raw-comp/releases).
+You need macOS 14 or newer.
 
-## Run RawComp
+1. Download the `.dmg` file from the [latest release](https://github.com/franklioxygen/raw-comp/releases/latest).
+2. Open it and drag RawComp to Applications.
+3. Open RawComp. The app is not notarized by Apple, so macOS blocks it the first time. If you trust it, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-From this repository:
+## Get Started
 
-```bash
-swift run RawComp
-```
-
-You can also open `Package.swift` in Xcode and run the app there.
-
-## Basic Workflow
-
-1. Launch RawComp.
-2. Drop your images into the window, or choose `Open Images…` (`⌘O`). Several files fill the panes in order; one more file goes to the next free pane. No photos at hand? Choose `Open Sample Images`.
-3. Pick the 2, 3, 4, or 6 pane layout in the toolbar.
-4. Choose how to compare in the bar above the images: side by side, wipe, blink, difference, or ΔE (2-pane layout), or luma, clipping, false color, edges, and noise. In wipe mode, drag the divider in the image.
-5. Zoom, fit, and rotate from the status bar below the images. The link button in the toolbar decides whether all images move together.
-6. Use the mark-region button to capture the current visible area as a synchronized highlight region.
-7. Use the `Adjust` tab of the inspector to amplify subtle differences, and `Info` for file details. Hold `\` to see the originals.
-8. Save a `.rawcomp` session when you want to restore the same pane layout later, or export the grid from the toolbar when you need to share the current zoomed view.
+1. **Open your images.** Drop them into the window or press `⌘O`. No photos at hand? Click **Open Sample Images** to try the pair shown above.
+2. **Pick a view** in the bar above the images.
+3. **Zoom in.** Press `⌘1` for 100% and drag to move around. To move images separately, turn off the link button in the toolbar.
 
 ### Keyboard Shortcuts
 
@@ -106,55 +89,43 @@ You can also open `Package.swift` in Xcode and run the app there.
 | `⌘S` / `⇧⌘E` | Save session / export comparison |
 | `⌘+` / `⌘-` / `⌘0` / `⌘1` | Zoom in / zoom out / fit / 100% |
 | `⌘[` / `⌘]` | Rotate left / right |
-| `⇧⌘[` / `⇧⌘]` | Previous / next compare mode |
-| `⌥⌘2` `3` `4` `6` | Pane layout |
+| `⇧⌘[` / `⇧⌘]` | Previous / next view |
+| `⌥⌘2` `3` `4` `6` | Number of panes |
 | `⌘L` / `⌥⌘I` | Move images together / show the inspector |
 | Hold `\` | Show the original images |
 
-## Why Shared Adjustments Matter
+## Supported Files
 
-Some image differences are hard to notice in a neutral view, especially in shadows, low-contrast textures, edges, compression artifacts, or fine noise patterns.
+JPEG, PNG, HEIC, WebP, GIF, TIFF and most camera RAW files, including DNG, CR2, CR3, NEF, ARW, RAF, RW2 and ORF.
 
-The shared adjustment controls let you push every image in the same way, so the comparison stays fair while making those differences easier to spot.
+RawComp opens RAW files with the decoders built into macOS, so support depends on your camera and macOS version. When macOS can't decode a file, RawComp shows its preview image instead and tells you so. Keep that in mind when you judge sharpness or noise.
 
-## Adjustable Controls
+<details>
+<summary>All recognized file extensions</summary>
 
-- Light: exposure, brightness, contrast, highlights, shadows, whites, blacks, gamma
-- Tone Curve: master curve preset/custom curve, red curve preset/custom curve, green curve preset/custom curve, blue curve preset/custom curve
-- Color: temperature, tint, vibrance, saturation, global hue shift
-- Color Mixer: per-band hue, saturation, and luminance for red, orange, yellow, green, aqua, blue, purple, and magenta
-- Black & White: monochrome compare plus per-band luminance for red, orange, yellow, green, aqua, blue, purple, and magenta
-- Presence: clarity, texture, sharpening amount, sharpening radius, sharpening detail, sharpening masking, edge-map preview
-- Noise: luminance noise reduction, luminance detail, luminance contrast, color noise reduction, color detail, color smoothness, purple defringe, green defringe, noise-emphasis preview
-- Optics: lens profile correction, distortion amount, vignetting amount, chromatic aberration removal, flat-field correction
-- Geometry: fine rotate, horizontal flip, vertical flip, crop aspect lock, crop overlay, crop rectangle
-- Compare Modes: normal, luma only, clipping overlay, false color, edge map, noise emphasis, absolute difference, Delta E, blink, wipe
-- Compare Mode Settings: analysis gain, wipe position, blink interval
+- **RAW:** `dng`, `arw`, `srf`, `sr2`, `cr2`, `cr3`, `crw`, `nef`, `nrw`, `raf`, `rw2`, `rw1`, `orf`, `ori`, `pef`, `ptx`, `kdc`, `dcr`, `k25`, `erf`, `mef`, `mos`, `iiq`, `3fr`, `fff`, `x3f`, `srw`, `bay`, `cap`
+- **Images:** `jpg`, `jpeg`, `png`, `webp`, `heic`, `heif`, `gif`, `tif`, `tiff`
 
-## Development
+</details>
 
-Verify the comparison-adjustments stack:
+## Feedback
+
+Found a bug or missing something? [Open an issue](https://github.com/franklioxygen/raw-comp/issues). Better RAW decoding, folder browsing, and ratings are planned.
+
+## Build from Source
+
+You need Xcode with Swift 6.1 or newer.
 
 ```bash
-./scripts/verify_comparison_adjustments.sh
-```
-
-When debugging in Xcode, prefer launching as a real app bundle (avoids `CFBundleIdentifier` / window-tab console noise from bare `swift run` executables):
-
-```bash
+git clone https://github.com/franklioxygen/raw-comp.git
+cd raw-comp
 ./scripts/run-debug-app.sh
 ```
 
-Or set the Xcode scheme **Run** executable to `dist/RawComp-Debug.app`.
+This builds RawComp and opens it as a regular app. Run the tests with `swift test`.
 
-RawComp remains a comparison tool, not a full photo library or destructive RAW editor.
+## License
 
-## Sample Images
+RawComp is available under the [MIT License](LICENSE).
 
-Both sample images are made from [Red boat Eretria Greece](https://commons.wikimedia.org/wiki/File:Red_boat_Eretria_Greece.jpg) by Jebulon, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They are scaled to 1920×1280 and saved at two JPEG qualities, without the location data.
-
-## Product Spec
-
-The longer planning document is here:
-
-[rawcomp-product-spec.md](documents/rawcomp-product-spec.md)
+The sample images and the screenshots use [Red boat Eretria Greece](https://commons.wikimedia.org/wiki/File:Red_boat_Eretria_Greece.jpg) by Jebulon, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The samples are scaled to 1920×1280 and saved at two JPEG qualities, without the location data.
