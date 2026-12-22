@@ -40,12 +40,13 @@ extract_value() {
 }
 
 derive_public_ed_key() {
-  /usr/bin/env swift - "$SPARKLE_PRIVATE_KEY" <<'SWIFT'
+  # Passed through the environment: command-line arguments are visible to every local user.
+  SPARKLE_PRIVATE_KEY="$SPARKLE_PRIVATE_KEY" /usr/bin/env swift - <<'SWIFT'
 import CryptoKit
 import Foundation
 
-guard CommandLine.arguments.count == 2,
-      let privateKeyData = Data(base64Encoded: CommandLine.arguments[1]),
+guard let encodedKey = ProcessInfo.processInfo.environment["SPARKLE_PRIVATE_KEY"],
+      let privateKeyData = Data(base64Encoded: encodedKey),
       let privateKey = try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKeyData)
 else {
     exit(1)
@@ -101,6 +102,26 @@ write_info_plist() {
   <true/>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.rawcomp.session</string>
+      <key>UTTypeDescription</key>
+      <string>RawComp Session</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.json</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>rawcomp</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
 EOF
 
   if [[ -n "$SPARKLE_FEED_URL" ]]; then

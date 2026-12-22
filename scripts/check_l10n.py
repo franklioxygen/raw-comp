@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "Sources" / "RawComp" / "Resources"
+# Strings whose correct translation happens to be identical to the English text.
+SAME_AS_ENGLISH = {"de": {"settings.version"}, "fr": {"settings.version"}}
 LOCALES = ["de", "fr", "zh-Hans", "ja", "es", "it", "ko", "pt"]
 
 
@@ -20,12 +22,17 @@ def main() -> int:
     en_path = ROOT / "en.lproj" / "Localizable.strings"
     en_vals = parse_entries(en_path.read_text())
     failures = 0
+    worst = 0
 
     for locale in LOCALES:
         path = ROOT / f"{locale}.lproj" / "Localizable.strings"
         loc_vals = parse_entries(path.read_text())
         missing = sorted(set(en_vals) - set(loc_vals))
-        same = sorted(k for k in en_vals if k in loc_vals and loc_vals[k] == en_vals[k])
+        allowed = SAME_AS_ENGLISH.get(locale, set())
+        same = sorted(
+            k for k in en_vals if k in loc_vals and loc_vals[k] == en_vals[k] and k not in allowed
+        )
+        worst = max(worst, len(same))
         print(f"{locale}: keys={len(loc_vals)} missing={len(missing)} still_english={len(same)}")
         if missing:
             failures += 1
@@ -36,19 +43,6 @@ def main() -> int:
             for key in same[:5]:
                 print(f"  english: {key}")
 
-    untranslated = {
-        locale: len(
-            sorted(
-                k
-                for k in en_vals
-                if k in parse_entries((ROOT / f"{locale}.lproj" / "Localizable.strings").read_text())
-                and parse_entries((ROOT / f"{locale}.lproj" / "Localizable.strings").read_text())[k]
-                == en_vals[k]
-            )
-        )
-        for locale in LOCALES
-    }
-    worst = max(untranslated.values()) if untranslated else 0
     if failures:
         print("FAIL: one or more locales are missing keys.")
     elif worst > 0:

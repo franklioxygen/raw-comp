@@ -86,7 +86,8 @@ enum ComparisonExportRenderer {
         }
 
         return renderBitmap(pixelsWide: canvasWidth, pixelsHigh: canvasHeight) { _ in
-            var yOffset = CGFloat(spacing)
+            // Bitmap contexts have a bottom-left origin, so rows are laid out downward from the top edge.
+            var rowTop = CGFloat(canvasHeight - spacing)
             for row in 0..<rows {
                 var xOffset = CGFloat(spacing)
                 let rowHeight = rowHeights[row]
@@ -103,7 +104,7 @@ enum ComparisonExportRenderer {
                     let drawHeight = rowHeight
                     let imageRect = NSRect(
                         x: xOffset,
-                        y: yOffset + labelHeight,
+                        y: rowTop - labelHeight - drawHeight,
                         width: drawWidth,
                         height: drawHeight
                     )
@@ -117,14 +118,14 @@ enum ComparisonExportRenderer {
                     )
 
                     if includeLabels {
-                        let labelRect = NSRect(x: xOffset, y: yOffset, width: drawWidth, height: labelHeight)
+                        let labelRect = NSRect(x: xOffset, y: rowTop - labelHeight, width: drawWidth, height: labelHeight)
                         drawLabel(item.pane.title, in: labelRect)
                     }
 
                     xOffset += drawWidth + CGFloat(spacing)
                 }
 
-                yOffset += rowHeight + labelHeight + CGFloat(spacing)
+                rowTop -= rowHeight + labelHeight + CGFloat(spacing)
             }
         }
     }
@@ -160,7 +161,7 @@ enum ComparisonExportRenderer {
             let cellHeight = availableHeight / CGFloat(rows)
             let resolvedLabelHeight = includeLabels ? min(labelHeight, max(cellHeight - 1, 0)) : 0
 
-            var yOffset = CGFloat(0)
+            var rowTop = canvasRect.maxY
             for row in 0..<rows {
                 var xOffset = CGFloat(0)
 
@@ -173,7 +174,7 @@ enum ComparisonExportRenderer {
                     let pane = panes[index]
                     let paneRect = NSRect(
                         x: xOffset,
-                        y: yOffset,
+                        y: rowTop - cellHeight,
                         width: cellWidth,
                         height: cellHeight
                     )
@@ -183,7 +184,7 @@ enum ComparisonExportRenderer {
 
                     let imageCanvasRect = NSRect(
                         x: paneRect.minX,
-                        y: paneRect.minY + resolvedLabelHeight,
+                        y: paneRect.minY,
                         width: paneRect.width,
                         height: max(paneRect.height - resolvedLabelHeight, 0)
                     )
@@ -202,7 +203,7 @@ enum ComparisonExportRenderer {
                     if includeLabels {
                         let labelRect = NSRect(
                             x: paneRect.minX,
-                            y: paneRect.minY,
+                            y: paneRect.maxY - resolvedLabelHeight,
                             width: paneRect.width,
                             height: resolvedLabelHeight
                         )
@@ -212,7 +213,7 @@ enum ComparisonExportRenderer {
                     xOffset += cellWidth + CGFloat(spacing)
                 }
 
-                yOffset += cellHeight + CGFloat(spacing)
+                rowTop -= cellHeight + CGFloat(spacing)
             }
         }
     }

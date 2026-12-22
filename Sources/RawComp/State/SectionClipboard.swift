@@ -68,9 +68,7 @@ enum SectionClipboard {
         }
 
         let pasteboard = NSPasteboard.general
-        // prepareForNewContents(with: []) writes only our custom type, leaving
-        // system types (images, text, files) placed by other apps intact.
-        pasteboard.prepareForNewContents(with: [])
+        pasteboard.clearContents()
         pasteboard.setData(data, forType: pasteboardType)
     }
 

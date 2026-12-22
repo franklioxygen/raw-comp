@@ -11,9 +11,10 @@ enum ComparisonExportViewportRenderer {
             return rotatedImage
         }
 
+        // Both the canvas and CGImage.cropping(to:) measure y from the top.
         let cropRect = CGRect(
             x: visibleRect.minX * CGFloat(rotatedImage.width),
-            y: (1 - visibleRect.maxY) * CGFloat(rotatedImage.height),
+            y: visibleRect.minY * CGFloat(rotatedImage.height),
             width: visibleRect.width * CGFloat(rotatedImage.width),
             height: visibleRect.height * CGFloat(rotatedImage.height)
         ).integral.intersection(CGRect(x: 0, y: 0, width: rotatedImage.width, height: rotatedImage.height))
@@ -69,7 +70,8 @@ enum ComparisonExportViewportRenderer {
 
         let transform = NSAffineTransform()
         transform.translateX(by: canvasSize.width / 2, yBy: canvasSize.height / 2)
-        transform.rotate(byDegrees: CGFloat(rotationQuarterTurns * 90))
+        // The canvas is flipped, so its clockwise turn is a negative angle in this unflipped context.
+        transform.rotate(byDegrees: CGFloat(-rotationQuarterTurns * 90))
         transform.concat()
 
         let nsImage = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))

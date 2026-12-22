@@ -24,21 +24,21 @@ jobs:
 
       - name: Parse version from tag
         id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
           else
             TAG="${GITHUB_REF#refs/tags/}"
           fi
 
-          case "$TAG" in
-            v*)
-              ;;
-            *)
-              echo "::error::Expected tag in the form v<version>, got: $TAG"
-              exit 1
-              ;;
-          esac
+          # Later steps interpolate the tag into shell commands, so accept nothing but a version.
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected tag in the form v<x.y.z>"
+            exit 1
+          fi
 
           VERSION="${TAG#v}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"

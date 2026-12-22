@@ -22,6 +22,40 @@ struct ViewportState: Equatable, Sendable, Codable {
             rotationQuarterTurns: rotationQuarterTurns
         )
     }
+
+    /// The visible rect in the coordinates of the unrotated image (origin at the top left).
+    var visibleImageRectNormalized: CGRect {
+        let rect = visibleRectNormalized.clampedUnit()
+        switch ((rotationQuarterTurns % 4) + 4) % 4 {
+        case 1:
+            return CGRect(x: rect.minY, y: 1 - rect.maxX, width: rect.height, height: rect.width)
+        case 2:
+            return CGRect(x: 1 - rect.maxX, y: 1 - rect.maxY, width: rect.width, height: rect.height)
+        case 3:
+            return CGRect(x: 1 - rect.maxY, y: rect.minX, width: rect.height, height: rect.width)
+        default:
+            return rect
+        }
+    }
+
+    /// Equality that ignores floating-point noise from layout.
+    func isNearlyEqual(to other: ViewportState) -> Bool {
+        func close(_ lhs: CGFloat, _ rhs: CGFloat) -> Bool {
+            abs(lhs - rhs) < 0.0005
+        }
+
+        let rect = visibleRectNormalized
+        let otherRect = other.visibleRectNormalized
+        return zoomMode == other.zoomMode
+            && rotationQuarterTurns == other.rotationQuarterTurns
+            && close(zoomScale, other.zoomScale)
+            && close(normalizedCenter.x, other.normalizedCenter.x)
+            && close(normalizedCenter.y, other.normalizedCenter.y)
+            && close(rect.minX, otherRect.minX)
+            && close(rect.minY, otherRect.minY)
+            && close(rect.width, otherRect.width)
+            && close(rect.height, otherRect.height)
+    }
 }
 
 private extension CGPoint {

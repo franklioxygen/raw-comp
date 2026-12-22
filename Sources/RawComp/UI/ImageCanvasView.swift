@@ -4,6 +4,7 @@ import SwiftUI
 struct ImageCanvasView: NSViewRepresentable {
     let loadedImage: LoadedImage
     let displayCGImage: CGImage
+    let displaySize: CGSize
     let viewport: ViewportState
     let highlightRect: CGRect?
     let showCropOverlay: Bool
@@ -11,12 +12,17 @@ struct ImageCanvasView: NSViewRepresentable {
     let allowsCropEditing: Bool
     let locksCropAspect: Bool
     let onViewportChange: (ViewportState) -> Void
+    let onDisplayedRegionChange: (_ scale: CGFloat, _ visibleRect: CGRect) -> Void
     let onSelect: () -> Void
     var onCropRectChange: ((CGRect) -> Void)?
     var onImageCursorMove: ((CGPoint) -> Void)?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onViewportChange: onViewportChange, onSelect: onSelect)
+        Coordinator(
+            onViewportChange: onViewportChange,
+            onDisplayedRegionChange: onDisplayedRegionChange,
+            onSelect: onSelect
+        )
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -29,14 +35,17 @@ struct ImageCanvasView: NSViewRepresentable {
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.contentView.postsBoundsChangedNotifications = true
+        scrollView.postsFrameChangedNotifications = true
 
         let documentView = ImageDocumentView()
         documentView.owningScrollView = scrollView
-            documentView.onSelect = context.coordinator.handleSelection
-            documentView.onImageCursorMove = { [weak coordinator = context.coordinator] point in
-                coordinator?.onImageCursorMove?(point)
-            }
-            scrollView.documentView = documentView
+        documentView.onSelect = { [weak coordinator = context.coordinator] in
+            coordinator?.handleSelection()
+        }
+        documentView.onImageCursorMove = { [weak coordinator = context.coordinator] point in
+            coordinator?.onImageCursorMove?(point)
+        }
+        scrollView.documentView = documentView
 
         context.coordinator.attach(to: scrollView, documentView: documentView)
         return scrollView
@@ -44,12 +53,14 @@ struct ImageCanvasView: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.onViewportChange = onViewportChange
+        context.coordinator.onDisplayedRegionChange = onDisplayedRegionChange
         context.coordinator.onSelect = onSelect
         context.coordinator.onImageCursorMove = onImageCursorMove
         context.coordinator.update(
             scrollView: scrollView,
             loadedImage: loadedImage,
             displayCGImage: displayCGImage,
+            displaySize: displaySize,
             viewport: viewport,
             highlightRect: highlightRect,
             showCropOverlay: showCropOverlay,
@@ -74,6 +85,7 @@ struct ImageCanvasView: NSViewRepresentable {
         }
 
         var onViewportChange: (ViewportState) -> Void
+        var onDisplayedRegionChange: (CGFloat, CGRect) -> Void
         var onSelect: () -> Void
         var onImageCursorMove: ((CGPoint) -> Void)?
 
@@ -84,9 +96,21 @@ struct ImageCanvasView: NSViewRepresentable {
         private var lastImageURL: URL?
         private var pendingViewportApplication: PendingViewportApplication?
         private var viewportApplicationScheduled = false
+        private var appliedViewport: ViewportState?
+        private var appliedScale: CGFloat = 1
+        private var appliedDocumentSize = CGSize.zero
+        private var appliedFrameSize = CGSize.zero
+        /// Viewports this view reported itself. The store echoes them back asynchronously, and applying
+        /// a stale echo would fight the user's ongoing scroll.
+        private var reportedViewports: [ViewportState] = []
 
-        init(onViewportChange: @escaping (ViewportState) -> Void, onSelect: @escaping () -> Void) {
+        init(
+            onViewportChange: @escaping (ViewportState) -> Void,
+            onDisplayedRegionChange: @escaping (CGFloat, CGRect) -> Void,
+            onSelect: @escaping () -> Void
+        ) {
             self.onViewportChange = onViewportChange
+            self.onDisplayedRegionChange = onDisplayedRegionChange
             self.onSelect = onSelect
         }
 
@@ -98,36 +122,24 @@ struct ImageCanvasView: NSViewRepresentable {
             self.scrollView = scrollView
             self.documentView = documentView
 
-            let center = NotificationCenter.default
-            observers = [
-                center.addObserver(
-                    forName: NSView.boundsDidChangeNotification,
-                    object: scrollView.contentView,
-                    queue: .main
-                ) { [weak self] _ in
-                    Task { @MainActor [weak self] in
-                        self?.reportViewportChange()
+            // These arrive synchronously on the main thread. They must be handled right away, while
+            // `isApplyingState` still tells programmatic changes apart from the user's.
+            func observe(_ name: Notification.Name, of object: NSView, _ action: @escaping @MainActor (Coordinator) -> Void) {
+                observers.append(
+                    NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+                        MainActor.assumeIsolated {
+                            if let self {
+                                action(self)
+                            }
+                        }
                     }
-                },
-                center.addObserver(
-                    forName: NSScrollView.didEndLiveMagnifyNotification,
-                    object: scrollView,
-                    queue: .main
-                ) { [weak self] _ in
-                    Task { @MainActor [weak self] in
-                        self?.reportViewportChange()
-                    }
-                },
-                center.addObserver(
-                    forName: NSScrollView.didEndLiveScrollNotification,
-                    object: scrollView,
-                    queue: .main
-                ) { [weak self] _ in
-                    Task { @MainActor [weak self] in
-                        self?.reportViewportChange()
-                    }
-                }
-            ]
+                )
+            }
+
+            observe(NSView.boundsDidChangeNotification, of: scrollView.contentView) { $0.reportViewportChange() }
+            observe(NSScrollView.didEndLiveMagnifyNotification, of: scrollView) { $0.reportViewportChange() }
+            observe(NSScrollView.didEndLiveScrollNotification, of: scrollView) { $0.reportViewportChange() }
+            observe(NSView.frameDidChangeNotification, of: scrollView) { $0.handleResize() }
         }
 
         fileprivate func detach() {
@@ -142,6 +154,7 @@ struct ImageCanvasView: NSViewRepresentable {
             scrollView: NSScrollView,
             loadedImage: LoadedImage,
             displayCGImage: CGImage,
+            displaySize: CGSize,
             viewport: ViewportState,
             highlightRect: CGRect?,
             showCropOverlay: Bool,
@@ -157,11 +170,8 @@ struct ImageCanvasView: NSViewRepresentable {
             let imageChanged = lastImageURL != loadedImage.url
             lastImageURL = loadedImage.url
 
-            documentView.image = NSImage(
-                cgImage: displayCGImage,
-                size: NSSize(width: displayCGImage.width, height: displayCGImage.height)
-            )
-            documentView.imageSize = CGSize(width: displayCGImage.width, height: displayCGImage.height)
+            documentView.image = NSImage(cgImage: displayCGImage, size: displaySize)
+            documentView.imageSize = displaySize
             documentView.rotationQuarterTurns = viewport.rotationQuarterTurns
             documentView.highlightRectNormalized = highlightRect?.clampedUnit()
             documentView.showCropOverlay = showCropOverlay
@@ -170,12 +180,14 @@ struct ImageCanvasView: NSViewRepresentable {
             documentView.locksCropAspect = locksCropAspect
             documentView.onCropRectChange = onCropRectChange
             documentView.displayScale = viewport.zoomScale
+            isApplyingState = true
             let documentSize = documentView.updateDocumentSize()
+            isApplyingState = false
 
             pendingViewportApplication = PendingViewportApplication(
                 viewport: viewport.clamped(),
                 documentSize: documentSize,
-                imageChanged: imageChanged
+                imageChanged: imageChanged || pendingViewportApplication?.imageChanged == true
             )
             scheduleViewportApplication()
         }
@@ -223,6 +235,14 @@ struct ImageCanvasView: NSViewRepresentable {
                 return
             }
 
+            let layoutChanged = imageChanged
+                || documentSize != appliedDocumentSize
+                || scrollView.frame.size != appliedFrameSize
+            if !layoutChanged, reportedViewports.contains(where: { $0.isNearlyEqual(to: viewport) }) {
+                return
+            }
+            reportedViewports.removeAll()
+
             isApplyingState = true
             defer { isApplyingState = false }
 
@@ -234,7 +254,7 @@ struct ImageCanvasView: NSViewRepresentable {
             let desiredScale: CGFloat
             switch viewport.zoomMode {
             case .fit:
-                desiredScale = fitScale(documentSize: documentSize, clipSize: scrollView.contentView.bounds.size)
+                desiredScale = fitScale(documentSize: documentSize, availableSize: scrollView.frame.size)
             case .actual:
                 desiredScale = 1.0
             case .manual:
@@ -257,53 +277,96 @@ struct ImageCanvasView: NSViewRepresentable {
                 scrollView.contentView.scroll(to: targetOrigin)
                 scrollView.reflectScrolledClipView(scrollView.contentView)
             }
+
+            appliedViewport = viewport
+            appliedScale = clampedScale
+            appliedDocumentSize = documentSize
+            appliedFrameSize = scrollView.frame.size
+            if let visible = normalizedVisibleRect() {
+                onDisplayedRegionChange(clampedScale, visible)
+            }
+        }
+
+        /// Keeps "fit" fitting, and other modes centered, when the pane changes size.
+        private func handleResize() {
+            guard
+                let scrollView,
+                let documentView,
+                scrollView.frame.size != appliedFrameSize,
+                pendingViewportApplication == nil,
+                let appliedViewport
+            else {
+                return
+            }
+
+            pendingViewportApplication = PendingViewportApplication(
+                viewport: appliedViewport,
+                documentSize: documentView.bounds.size,
+                imageChanged: false
+            )
+            scheduleViewportApplication()
+        }
+
+        private func normalizedVisibleRect() -> CGRect? {
+            guard let scrollView, let bounds = documentView?.bounds, bounds.width > 0, bounds.height > 0 else {
+                return nil
+            }
+
+            let visible = scrollView.documentVisibleRect
+            return CGRect(
+                x: visible.minX / bounds.width,
+                y: visible.minY / bounds.height,
+                width: visible.width / bounds.width,
+                height: visible.height / bounds.height
+            ).clampedUnit()
         }
 
         private func reportViewportChange() {
             guard
                 !isApplyingState,
                 let scrollView,
-                let documentView
+                let documentView,
+                // Bounds also change while the pane is resized; handleResize() deals with that.
+                scrollView.frame.size == appliedFrameSize,
+                let normalizedVisible = normalizedVisibleRect()
             else {
                 return
             }
 
-            let bounds = documentView.bounds
-            guard bounds.width > 0, bounds.height > 0 else {
-                return
-            }
-
-            let visible = scrollView.documentVisibleRect
-            let normalizedCenter = CGPoint(
-                x: clamp(visible.midX / bounds.width, lower: 0, upper: 1),
-                y: clamp(visible.midY / bounds.height, lower: 0, upper: 1)
-            )
-            let normalizedVisible = CGRect(
-                x: clamp(visible.minX / bounds.width, lower: 0, upper: 1),
-                y: clamp(visible.minY / bounds.height, lower: 0, upper: 1),
-                width: min(max(visible.width / bounds.width, 0), 1),
-                height: min(max(visible.height / bounds.height, 0), 1)
-            ).clampedUnit()
-
+            // The pane can be larger than the image, so use the part of the image that is visible.
+            let normalizedCenter = CGPoint(x: normalizedVisible.midX, y: normalizedVisible.midY)
             documentView.displayScale = scrollView.magnification
+            // Panning keeps the "fit" or "100%" mode; only an actual zoom turns it into a manual one.
+            let keepsMode = abs(scrollView.magnification - appliedScale) < 0.0005
             let viewport = ViewportState(
-                zoomMode: .manual,
+                zoomMode: keepsMode ? appliedViewport?.zoomMode ?? .manual : .manual,
                 zoomScale: scrollView.magnification,
                 normalizedCenter: normalizedCenter,
                 visibleRectNormalized: normalizedVisible,
                 rotationQuarterTurns: documentView.rotationQuarterTurns
-            )
+            ).clamped()
+            guard appliedViewport?.isNearlyEqual(to: viewport) != true else {
+                return
+            }
+
+            appliedViewport = viewport
+            appliedScale = scrollView.magnification
+            reportedViewports.append(viewport)
+            if reportedViewports.count > 64 {
+                reportedViewports.removeFirst()
+            }
             DispatchQueue.main.async { [onViewportChange] in
                 onViewportChange(viewport)
             }
         }
 
-        private func fitScale(documentSize: CGSize, clipSize: CGSize) -> CGFloat {
+        /// `availableSize` is in screen points; the clip view's bounds would already include the zoom.
+        private func fitScale(documentSize: CGSize, availableSize: CGSize) -> CGFloat {
             guard documentSize.width > 0, documentSize.height > 0 else {
                 return 1
             }
 
-            return min(clipSize.width / documentSize.width, clipSize.height / documentSize.height)
+            return min(availableSize.width / documentSize.width, availableSize.height / documentSize.height)
         }
 
         private func clamp(_ value: CGFloat, lower: CGFloat, upper: CGFloat) -> CGFloat {
@@ -407,7 +470,8 @@ fileprivate final class ImageDocumentView: NSView {
         if showCropOverlay {
             drawCompositionOverlay(in: drawRect)
             let crop = (cropDragPreviewRect ?? cropRectNormalized).clampedUnit()
-            drawCropOverlay(in: drawRect, cropNormalized: crop)
+            // This view is flipped while crop rects measure y from the bottom.
+            drawCropOverlay(in: drawRect, cropNormalized: CropGeometry.flippedVertically(crop))
         }
 
         if let highlightRectNormalized, highlightRectNormalized.width > 0, highlightRectNormalized.height > 0 {
@@ -448,7 +512,7 @@ fileprivate final class ImageDocumentView: NSView {
             let start = cropDragStartNormalized,
             let end = normalizedImagePoint(from: convert(event.locationInWindow, from: nil))
         {
-            cropDragPreviewRect = cropRect(from: start, to: end)
+            cropDragPreviewRect = CropGeometry.rect(from: start, to: end, locksAspect: locksCropAspect)
             needsDisplay = true
             return
         }
@@ -461,9 +525,11 @@ fileprivate final class ImageDocumentView: NSView {
         }
 
         let nextLocationInWindow = event.locationInWindow
+        // The mouse moves in screen points, the document scrolls in image pixels.
+        let magnification = max(scrollView.magnification, 0.001)
         let delta = CGPoint(
-            x: nextLocationInWindow.x - lastDragLocationInWindow.x,
-            y: nextLocationInWindow.y - lastDragLocationInWindow.y
+            x: (nextLocationInWindow.x - lastDragLocationInWindow.x) / magnification,
+            y: (nextLocationInWindow.y - lastDragLocationInWindow.y) / magnification
         )
         let visibleRect = scrollView.documentVisibleRect
         let targetOrigin = CGPoint(
@@ -483,6 +549,7 @@ fileprivate final class ImageDocumentView: NSView {
         cropDragStartNormalized = nil
         cropDragPreviewRect = nil
         lastDragLocationInWindow = nil
+        needsDisplay = true
     }
 
     private func reportCursor(at event: NSEvent) {
@@ -549,35 +616,6 @@ fileprivate final class ImageDocumentView: NSView {
         let path = NSBezierPath(rect: cropRect)
         path.lineWidth = max(1.5, 2.5 / max(displayScale, 0.001))
         path.stroke()
-    }
-
-    private func cropRect(from start: CGPoint, to end: CGPoint) -> CGRect {
-        var rect = CGRect(
-            x: min(start.x, end.x),
-            y: min(start.y, end.y),
-            width: abs(end.x - start.x),
-            height: abs(end.y - start.y)
-        )
-
-        guard locksCropAspect, imageSize.width > 0, imageSize.height > 0 else {
-            return rect.clampedUnit()
-        }
-
-        let aspect = imageSize.width / imageSize.height
-        if rect.width / max(rect.height, 0.0001) > aspect {
-            rect.size.height = rect.width / aspect
-        } else {
-            rect.size.width = rect.height * aspect
-        }
-
-        if end.x < start.x {
-            rect.origin.x = start.x - rect.width
-        }
-        if end.y < start.y {
-            rect.origin.y = start.y - rect.height
-        }
-
-        return rect.clampedUnit()
     }
 
     private func drawCompositionOverlay(in drawRect: CGRect) {

@@ -23,6 +23,18 @@ private final class KeyMonitorHandle {
     }
 }
 
+private final class NotificationObserverHandle {
+    private let token: NSObjectProtocol
+
+    init(_ token: NSObjectProtocol) {
+        self.token = token
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(token)
+    }
+}
+
 @Observable
 @MainActor
 final class WorkspaceStore {
@@ -35,6 +47,8 @@ final class WorkspaceStore {
                 self?.sanitizeCompareModeForLayout()
                 self?.updateBlinkTimer()
             }
+            // Panes hidden by the previous layout may have missed adjustment changes.
+            requestRender()
             scheduleWorkspaceSnapshotSave()
         }
     }
@@ -69,6 +83,10 @@ final class WorkspaceStore {
                 return
             }
 
+            if adjustments.optics != oldValue.optics {
+                storeOpticsForActivePane()
+            }
+
             let previous = oldValue
             let current = adjustments
             publishOnNextMainTurn { [weak self] in
@@ -94,8 +112,11 @@ final class WorkspaceStore {
     private let imageAnalysisRenderer = ImageAnalysisRenderer.shared
     private let twoPaneAnalysisRenderer = TwoPaneAnalysisRenderer.shared
     private var activePaneID: UUID?
-    private var adjustmentDispatchTask: Task<Void, Never>?
+    private var renderTask: Task<Void, Never>?
+    private var needsRender = false
     private var blinkTimer: Timer?
+    private var blinkTimerInterval: Double?
+    private var resignActiveObserver: NotificationObserverHandle?
     private var bypassKeyMonitorHandle: KeyMonitorHandle?
     private(set) var temporaryBypassPreview = false
     private var adjustedImageCache: [UUID: CGImage] = [:]
@@ -104,9 +125,14 @@ final class WorkspaceStore {
     private var autosaveTask: Task<Void, Never>?
     private var snapshotTask: Task<Void, Never>?
     private var opticsByFilePath: [String: OpticsAdjustments] = PaneOpticsStore.load()
-    private var syncingOpticsFromPaneChange = false
     private var pendingAdjustments: ComparisonAdjustments?
     private var isAdjustmentCommitScheduled = false
+
+    /// Adjustments including edits that are queued but not published yet.
+    /// New edits must build on this, or they would drop the queued ones.
+    private var latestAdjustments: ComparisonAdjustments {
+        pendingAdjustments ?? adjustments
+    }
 
     init() {
         panes = (0..<6).map { ImagePaneState(slot: $0) }
@@ -160,9 +186,10 @@ final class WorkspaceStore {
             return
         }
 
-        persistOpticsForActivePane()
+        flushPendingAdjustments()
         activePaneID = paneID
         loadOpticsForActivePane()
+        clearPixelReadout()
         refreshActiveHistogram()
     }
 
@@ -196,8 +223,8 @@ final class WorkspaceStore {
         }
 
         let targets = Array(visiblePanes.prefix(normalizedURLs.count))
-        for (pane, url) in zip(targets, normalizedURLs) {
-            load(url: url, into: pane)
+        for (index, (pane, url)) in zip(targets, normalizedURLs).enumerated() {
+            load(url: url, into: pane, activates: index == 0)
         }
 
         if normalizedURLs.count > targets.count {
@@ -231,6 +258,24 @@ final class WorkspaceStore {
         publishOnNextMainTurn { [weak self] in
             self?.applyViewportUpdate(from: paneID, viewport: viewport)
         }
+    }
+
+    /// Records what a pane actually shows after its viewport was applied. Unlike `updateViewport`,
+    /// this neither changes the zoom mode nor propagates to linked panes.
+    func updateDisplayedRegion(for paneID: UUID, scale: CGFloat, visibleRect: CGRect) {
+        guard let pane = panes.first(where: { $0.id == paneID }) else {
+            return
+        }
+
+        var next = pane.viewport
+        next.visibleRectNormalized = visibleRect.clampedUnit()
+        if next.zoomMode != .manual {
+            next.zoomScale = scale
+        }
+        guard !next.isNearlyEqual(to: pane.viewport) else {
+            return
+        }
+        pane.viewport = next
     }
 
     func zoomIn() {
@@ -277,7 +322,7 @@ final class WorkspaceStore {
             return
         }
 
-        let rect = activePane.viewport.visibleRectNormalized.clampedUnit()
+        let rect = activePane.viewport.visibleImageRectNormalized
         guard rect.width > 0, rect.height > 0 else {
             statusMessage = L10n.string("status.no_visible_region")
             return
@@ -293,7 +338,7 @@ final class WorkspaceStore {
     }
 
     func updateAdjustmentValue(_ keyPath: WritableKeyPath<ComparisonAdjustments, Double>, to value: Double) {
-        var next = adjustments
+        var next = latestAdjustments
         guard next[keyPath: keyPath] != value else {
             return
         }
@@ -302,7 +347,7 @@ final class WorkspaceStore {
     }
 
     func updateAdjustmentFlag(_ keyPath: WritableKeyPath<ComparisonAdjustments, Bool>, to value: Bool) {
-        var next = adjustments
+        var next = latestAdjustments
         guard next[keyPath: keyPath] != value else {
             return
         }
@@ -311,7 +356,7 @@ final class WorkspaceStore {
     }
 
     func mutateAdjustments(_ transform: (inout ComparisonAdjustments) -> Void) {
-        var next = adjustments
+        var next = latestAdjustments
         transform(&next)
         commitAdjustments(next)
     }
@@ -321,13 +366,13 @@ final class WorkspaceStore {
     }
 
     func resetAllAdjustments() {
-        var next = adjustments
+        var next = latestAdjustments
         next.resetAllAdjustments()
         commitAdjustments(next)
     }
 
     func resetSection(_ section: AdjustmentSectionID, optionKey: Bool = false) {
-        var next = adjustments
+        var next = latestAdjustments
         next.resetSection(section)
         if optionKey {
             if section.isAdjustmentSection {
@@ -340,13 +385,13 @@ final class WorkspaceStore {
     }
 
     func resetControl(_ keyPath: WritableKeyPath<ComparisonAdjustments, Double>) {
-        var next = adjustments
+        var next = latestAdjustments
         next[keyPath: keyPath] = ComparisonAdjustments.neutral[keyPath: keyPath]
         commitAdjustments(next)
     }
 
     func toggleSectionExpanded(_ section: AdjustmentSectionID, optionKey: Bool) {
-        var next = adjustments
+        var next = latestAdjustments
         if optionKey {
             next.inspector.expandedSections = [section]
         } else if next.inspector.expandedSections.contains(section) {
@@ -362,7 +407,7 @@ final class WorkspaceStore {
             return
         }
 
-        var next = adjustments
+        var next = latestAdjustments
         if next.inspector.enabledSections.contains(section) {
             next.inspector.enabledSections.remove(section)
         } else {
@@ -372,13 +417,13 @@ final class WorkspaceStore {
     }
 
     func setBypassAllAdjustments(_ bypass: Bool) {
-        var next = adjustments
+        var next = latestAdjustments
         next.inspector.bypassAllAdjustments = bypass
         commitAdjustments(next)
     }
 
     func setMonochromeCompare(_ enabled: Bool) {
-        var next = adjustments
+        var next = latestAdjustments
         next.blackAndWhite.monochromeCompare = enabled
         if enabled, next.compareMode.mode == .lumaOnly {
             next.compareMode.mode = .normal
@@ -387,7 +432,7 @@ final class WorkspaceStore {
     }
 
     func setCompareMode(_ mode: CompareMode) {
-        var next = adjustments
+        var next = latestAdjustments
         guard !next.blackAndWhite.monochromeCompare || mode != .lumaOnly else {
             return
         }
@@ -401,7 +446,7 @@ final class WorkspaceStore {
     }
 
     func setNoiseEmphasisPreview(_ enabled: Bool) {
-        var next = adjustments
+        var next = latestAdjustments
         next.noise.noiseEmphasisPreview = enabled
         commitAdjustments(next)
         if enabled {
@@ -410,23 +455,53 @@ final class WorkspaceStore {
     }
 
     func displayCGImage(for pane: ImagePaneState) -> CGImage? {
+        let source = displaySource(for: pane)
         if isBlinkCompareActive {
-            let sources = visiblePanes.prefix(2).compactMap { adjustedImageCache[$0.id] ?? $0.renderedCGImage ?? $0.loadedImage?.cgImage }
-            guard sources.count == 2 else {
-                return pane.renderedCGImage ?? pane.loadedImage?.cgImage
-            }
-            return blinkShowsSecondary ? sources[1] : sources[0]
+            return adjustedImageCache[source.id] ?? source.renderedCGImage ?? source.loadedImage?.cgImage
         }
 
-        return pane.renderedCGImage ?? pane.loadedImage?.cgImage
+        return source.renderedCGImage ?? source.loadedImage?.cgImage
+    }
+
+    /// Size at which the pane's image is laid out, in full-resolution pixels. Reduced-quality
+    /// renders keep the full-size layout so the image doesn't jump while a slider is dragged.
+    func displaySize(for pane: ImagePaneState) -> CGSize? {
+        guard let image = displayCGImage(for: pane) else {
+            return nil
+        }
+
+        let source = displaySource(for: pane)
+        let scale = source.renderedCGImage == nil ? CGSize(width: 1, height: 1) : source.renderedPixelScale
+        return CGSize(
+            width: (CGFloat(image.width) * scale.width).rounded(),
+            height: (CGFloat(image.height) * scale.height).rounded()
+        )
+    }
+
+    /// The pane whose image is shown in `pane`; differs from it only while blinking.
+    private func displaySource(for pane: ImagePaneState) -> ImagePaneState {
+        guard isBlinkCompareActive else {
+            return pane
+        }
+
+        let sources = visiblePanes.prefix(2).filter { $0.loadedImage != nil }
+        guard sources.count == 2 else {
+            return pane
+        }
+        return sources[blinkShowsSecondary ? 1 : 0]
+    }
+
+    /// The compare mode in effect, taking the section's enable switch into account.
+    private var activeCompareMode: CompareMode {
+        adjustments.inspector.enabledSections.contains(.compareMode) ? adjustments.compareMode.mode : .normal
     }
 
     var isBlinkCompareActive: Bool {
-        layout == .two && adjustments.compareMode.mode == .blink
+        layout == .two && activeCompareMode == .blink
     }
 
     var isWipeCompareActive: Bool {
-        layout == .two && adjustments.compareMode.mode == .wipe
+        layout == .two && activeCompareMode == .wipe
     }
 
     func setAdjustmentDragActive(_ active: Bool) {
@@ -439,13 +514,13 @@ final class WorkspaceStore {
         let nextPreview = adjustmentDragCount > 0
         guard usesPreviewQuality != nextPreview else {
             if active {
-                scheduleAdjustmentRefresh()
+                requestRender()
             }
             return
         }
 
         usesPreviewQuality = nextPreview
-        scheduleAdjustmentRefresh()
+        requestRender()
     }
 
     func setLightClippingPreviewActive(_ active: Bool) {
@@ -454,18 +529,19 @@ final class WorkspaceStore {
         }
         publishOnNextMainTurn { [weak self] in
             self?.emphasizesClippingIndicators = active
+            self?.requestRender()
         }
     }
 
     func setWipePosition(_ position: Double) {
-        var next = adjustments
+        var next = latestAdjustments
         next.compareMode.wipePosition = min(max(position, 0), 1)
         commitAdjustments(next)
     }
 
     func loadDefaultAdjustmentPreset() {
         var next = ComparisonAdjustments()
-        next.inspector = adjustments.inspector
+        next.inspector = latestAdjustments.inspector
         commitAdjustments(next)
         statusMessage = L10n.string("status.preset_default_loaded")
     }
@@ -485,7 +561,7 @@ final class WorkspaceStore {
             return
         }
 
-        commitAdjustments(payload.applying(to: adjustments))
+        commitAdjustments(payload.applying(to: latestAdjustments))
         statusMessage = L10n.string("status.section_pasted", L10n.string(payload.section.titleKey))
     }
 
@@ -531,13 +607,19 @@ final class WorkspaceStore {
     }
 
     func setCropRectNormalized(_ rect: CGRect) {
-        var next = adjustments
-        next.geometry.cropRectNormalized = rect.clampedUnit()
+        let rect = rect.clampedUnit()
+        // Ignore accidental clicks; a sliver-sized crop would make the image unusable.
+        guard rect.width >= 0.01, rect.height >= 0.01 else {
+            return
+        }
+
+        var next = latestAdjustments
+        next.geometry.cropRectNormalized = rect
         commitAdjustments(next)
     }
 
     func resetCropRect() {
-        var next = adjustments
+        var next = latestAdjustments
         next.geometry.cropRectNormalized = GeometryAdjustments.defaultCropRect
         commitAdjustments(next)
     }
@@ -561,7 +643,7 @@ final class WorkspaceStore {
     }
 
     var showsTwoPaneDeltaReadout: Bool {
-        layout == .two && (adjustments.compareMode.mode == .deltaE || adjustments.compareMode.mode == .absoluteDifference)
+        layout == .two && (activeCompareMode == .deltaE || activeCompareMode == .absoluteDifference)
     }
 
     var showTopInfoBar: Bool {
@@ -663,39 +745,36 @@ final class WorkspaceStore {
     }
 
     func setTemporaryBypassPreview(_ enabled: Bool) {
-        guard temporaryBypassPreview != enabled else {
-            return
-        }
-
         publishOnNextMainTurn { [weak self] in
             guard let self, self.temporaryBypassPreview != enabled else {
                 return
             }
             self.temporaryBypassPreview = enabled
-            self.applyAdjustmentsToLoadedPanes()
+            self.requestRender()
         }
     }
 
     func resetAllAdjustmentsIncludingInspector() {
         var next = ComparisonAdjustments()
-        next.inspector.expandedSections = adjustments.inspector.expandedSections
-        next.inspector.histogramDisplayMode = adjustments.inspector.histogramDisplayMode
-        next.inspector.pixelSampleSize = adjustments.inspector.pixelSampleSize
+        next.inspector.expandedSections = latestAdjustments.inspector.expandedSections
+        next.inspector.histogramDisplayMode = latestAdjustments.inspector.histogramDisplayMode
+        next.inspector.pixelSampleSize = latestAdjustments.inspector.pixelSampleSize
         commitAdjustments(next)
     }
 
     func setToneCurvePreset(_ preset: ToneCurvePreset, channel: ToneCurveChannel) {
-        var next = adjustments
+        var next = latestAdjustments
         next.toneCurve.setPreset(preset, for: channel)
         commitAdjustments(next)
     }
 
     func setToneCurveCustomPoints(_ points: ToneCurvePoints, channel: ToneCurveChannel) {
-        var next = adjustments
+        var next = latestAdjustments
         var stored = points
         stored.clampMonotonic()
         if stored.isLinear {
-            next.toneCurve.setCustomPoints(nil, for: channel)
+            // Also drops the preset, which would otherwise take over again.
+            next.toneCurve.setPreset(.linear, for: channel)
         } else {
             next.toneCurve.setCustomPoints(stored, for: channel)
         }
@@ -703,25 +782,25 @@ final class WorkspaceStore {
     }
 
     func resetToneCurveMaster() {
-        var next = adjustments
+        var next = latestAdjustments
         next.toneCurve.resetMaster()
         commitAdjustments(next)
     }
 
     func resetToneCurveRGB() {
-        var next = adjustments
+        var next = latestAdjustments
         next.toneCurve.resetRGB()
         commitAdjustments(next)
     }
 
     func setPixelSampleSize(_ size: PixelSampleSize) {
-        var next = adjustments
+        var next = latestAdjustments
         next.inspector.pixelSampleSize = size
         commitAdjustments(next)
     }
 
     func setHistogramDisplayMode(_ mode: HistogramDisplayMode) {
-        var next = adjustments
+        var next = latestAdjustments
         next.inspector.histogramDisplayMode = mode
         commitAdjustments(next)
     }
@@ -795,14 +874,15 @@ final class WorkspaceStore {
     func autoBalanceColorFromActivePane() {
         guard
             let activePane,
-            let cgImage = adjustedImageCache[activePane.id] ?? activePane.loadedImage?.cgImage,
+            // Measure the source: the result replaces the current values instead of adding to them.
+            let cgImage = activePane.loadedImage?.cgImage,
             let estimate = ColorBalanceEstimator.estimate(from: cgImage)
         else {
             statusMessage = L10n.string("status.auto_balance_failed")
             return
         }
 
-        var next = adjustments
+        var next = latestAdjustments
         next.color.temperature = estimate.temperature
         next.color.tint = estimate.tint
         commitAdjustments(next)
@@ -824,8 +904,8 @@ final class WorkspaceStore {
         }
 
         if LaunchWorkspacePreferences.openLastSessionOnLaunch,
-           let url = RecentSessionsStore.load().first {
-            loadSession(from: url)
+           let url = RecentSessionsStore.load().first,
+           loadSession(from: url) {
             statusMessage = L10n.string("status.opened_last_session", url.lastPathComponent)
             return
         }
@@ -849,14 +929,15 @@ final class WorkspaceStore {
     func autoLightToneFromActivePane() {
         guard
             let activePane,
-            let cgImage = adjustedImageCache[activePane.id] ?? activePane.loadedImage?.cgImage,
+            // Measure the source: the result replaces the current values instead of adding to them.
+            let cgImage = activePane.loadedImage?.cgImage,
             let estimate = LightToneEstimator.estimate(from: cgImage)
         else {
             statusMessage = L10n.string("status.auto_light_failed")
             return
         }
 
-        var next = adjustments
+        var next = latestAdjustments
         next.light.exposureEV = estimate.exposureEV
         next.light.gamma = estimate.gamma
         commitAdjustments(next)
@@ -944,7 +1025,7 @@ final class WorkspaceStore {
             return
         }
 
-        commitAdjustments(values.applying(to: adjustments))
+        commitAdjustments(values.applying(to: latestAdjustments))
         statusMessage = L10n.string("status.adjustments_pasted")
     }
 
@@ -961,7 +1042,7 @@ final class WorkspaceStore {
     }
 
     func loadPreset(_ preset: SavedAdjustmentPreset) {
-        commitAdjustments(preset.values.applying(to: adjustments))
+        commitAdjustments(preset.values.applying(to: latestAdjustments))
         statusMessage = L10n.string("status.preset_loaded", preset.name)
     }
 
@@ -992,11 +1073,19 @@ final class WorkspaceStore {
         )
     }
 
-    private func load(url: URL, into pane: ImagePaneState, restoringViewport: ViewportState? = nil) {
+    private func load(
+        url: URL,
+        into pane: ImagePaneState,
+        restoringViewport: ViewportState? = nil,
+        activates: Bool = true
+    ) {
         pane.loadToken = UUID()
         let loadToken = pane.loadToken
-        pane.adjustmentRevision += 1
-        activePaneID = pane.id
+        if activates {
+            // Queued edits belong to the pane that was active when they were made.
+            flushPendingAdjustments()
+            activePaneID = pane.id
+        }
 
         publishOnNextMainTurn { [weak self] in
             guard pane.loadToken == loadToken else {
@@ -1007,6 +1096,10 @@ final class WorkspaceStore {
             pane.renderedCGImage = nil
             pane.viewport = restoringViewport ?? ViewportState()
             self?.adjustedImageCache.removeValue(forKey: pane.id)
+            if pane.id == self?.activePane?.id {
+                self?.activeHistogram = nil
+                self?.clearPixelReadout()
+            }
             self?.statusMessage = L10n.string("status.loading_file", url.lastPathComponent)
         }
 
@@ -1026,6 +1119,7 @@ final class WorkspaceStore {
 
                         pane.loadedImage = image
                         pane.renderedCGImage = image.cgImage
+                        pane.renderedPixelScale = CGSize(width: 1, height: 1)
                         pane.loadState = .ready
                         pane.viewport = (restoringViewport ?? ViewportState()).clamped()
                         self.statusMessage = image.isPreview
@@ -1035,7 +1129,7 @@ final class WorkspaceStore {
                             self.loadOpticsForActivePane()
                         }
                         self.scheduleWorkspaceSnapshotSave()
-                        self.applyAdjustmentsToLoadedPanes()
+                        self.requestRender()
                     }
                 }
             } catch {
@@ -1061,140 +1155,148 @@ final class WorkspaceStore {
         applyMutateActiveViewport(transform)
     }
 
-    private func scheduleAdjustmentRefresh() {
-        adjustmentDispatchTask?.cancel()
-        let delayNanoseconds: UInt64 = usesPreviewQuality ? 75_000_000 : 100_000_000
-        let preview = usesPreviewQuality
-        adjustmentDispatchTask = Task { @MainActor [weak self] in
-            do {
-                try await Task.sleep(nanoseconds: delayNanoseconds)
-            } catch {
-                return
-            }
-
-            self?.applyAdjustmentsToLoadedPanes(preview: preview)
-        }
-    }
-
-    private func applyAdjustmentsToLoadedPanes(preview: Bool = false) {
-        let currentAdjustments = adjustments
-        let bypass = temporaryBypassPreview || currentAdjustments.inspector.bypassAllAdjustments
-        let twoPaneMode = layout == .two && currentAdjustments.compareMode.mode.requiresTwoPanes
-        let loadedPanes = visiblePanes.compactMap { pane -> (ImagePaneState, LoadedImage)? in
-            guard let loadedImage = pane.loadedImage else {
-                return nil
-            }
-            return (pane, loadedImage)
-        }
-
-        guard !loadedPanes.isEmpty else {
+    /// Asks for a render of the visible panes. Renders run one at a time and always use the latest
+    /// state, so a continuous drag keeps updating instead of queueing up or cancelling work.
+    private func requestRender() {
+        needsRender = true
+        guard renderTask == nil else {
             return
         }
 
-        for (pane, _) in loadedPanes {
-            pane.adjustmentRevision += 1
+        renderTask = Task { @MainActor [weak self] in
+            while self?.needsRender == true {
+                // Collect changes that arrive together before starting.
+                try? await Task.sleep(nanoseconds: 30_000_000)
+                self?.needsRender = false
+                await self?.renderVisiblePanes()
+            }
+            self?.renderTask = nil
+        }
+    }
+
+    private struct RenderTarget {
+        let pane: ImagePaneState
+        let loadedImage: LoadedImage
+        let loadToken: UUID
+        let adjustments: ComparisonAdjustments
+    }
+
+    private static let previewDimension = 1024
+
+    private func renderVisiblePanes() async {
+        let currentAdjustments = adjustments
+        let compareMode = activeCompareMode
+        let forceClippingOverlay = emphasizesClippingIndicators
+        let bypass = temporaryBypassPreview || currentAdjustments.inspector.bypassAllAdjustments
+        let maxDimension = usesPreviewQuality ? Self.previewDimension : nil
+        let activeID = activePane?.id
+
+        let targets = visiblePanes.compactMap { pane -> RenderTarget? in
+            guard let loadedImage = pane.loadedImage else {
+                return nil
+            }
+
+            var paneAdjustments = currentAdjustments
+            if pane.id != activeID {
+                paneAdjustments.optics = opticsByFilePath[loadedImage.url.path] ?? .neutral
+            }
+            return RenderTarget(
+                pane: pane,
+                loadedImage: loadedImage,
+                loadToken: pane.loadToken,
+                adjustments: paneAdjustments
+            )
+        }
+        guard !targets.isEmpty else {
+            return
         }
 
-        let revisions = Dictionary(uniqueKeysWithValues: loadedPanes.map { ($0.0.id, $0.0.adjustmentRevision) })
-
-        Task {
-            let opticsSnapshot = opticsByFilePath
-            var perPaneAdjusted: [UUID: CGImage] = [:]
-            await withTaskGroup(of: (UUID, CGImage).self) { group in
-                for (pane, loadedImage) in loadedPanes {
-                    var paneAdjustments = currentAdjustments
-                    paneAdjustments.optics = opticsSnapshot[loadedImage.url.path] ?? currentAdjustments.optics
-                    let paneID = pane.id
-                    group.addTask {
-                        let adjusted = await self.imageAdjustmentRenderer.render(
-                            loadedImage,
-                            adjustments: paneAdjustments,
-                            forceBypass: bypass,
-                            maxPreviewDimension: preview ? 1024 : nil
-                        ) ?? loadedImage.cgImage
-                        return (paneID, adjusted)
-                    }
-                }
-                for await (id, image) in group {
-                    perPaneAdjusted[id] = image
-                }
-            }
-
-            var displayImages = perPaneAdjusted
-            if twoPaneMode, loadedPanes.count >= 2, currentAdjustments.compareMode.mode != .blink {
-                let firstPane = loadedPanes[0].0
-                let secondPane = loadedPanes[1].0
-                if
-                    let left = perPaneAdjusted[firstPane.id],
-                    let right = perPaneAdjusted[secondPane.id]
-                {
-                    let composite = await twoPaneAnalysisRenderer.render(
-                        leftImage: left,
-                        rightImage: right,
-                        mode: currentAdjustments.compareMode.mode,
-                        settings: currentAdjustments.compareMode
+        var adjustedImages: [UUID: CGImage] = [:]
+        await withTaskGroup(of: (UUID, CGImage).self) { group in
+            for target in targets {
+                let paneID = target.pane.id
+                let loadedImage = target.loadedImage
+                let paneAdjustments = target.adjustments
+                group.addTask { [imageAdjustmentRenderer] in
+                    let adjusted = await imageAdjustmentRenderer.render(
+                        loadedImage,
+                        adjustments: paneAdjustments,
+                        forceBypass: bypass,
+                        maxPreviewDimension: maxDimension
                     )
-
-                    if let composite {
-                        displayImages[firstPane.id] = composite
-                        displayImages[secondPane.id] = composite
-                    }
+                    return (paneID, adjusted ?? loadedImage.cgImage)
                 }
             }
-
-            for (pane, loadedImage) in loadedPanes {
-                guard let adjusted = perPaneAdjusted[pane.id] else {
-                    continue
-                }
-
-                let usesComposite = twoPaneMode
-                    && currentAdjustments.compareMode.mode != .blink
-                    && loadedPanes.count >= 2
-                let finalImage: CGImage
-                if usesComposite, let display = displayImages[pane.id] {
-                    finalImage = display
-                } else {
-                    finalImage = await imageAnalysisRenderer.render(
-                        baseCGImage: adjusted,
-                        adjustments: currentAdjustments,
-                        forceClippingOverlay: emphasizesClippingIndicators
-                    ) ?? adjusted
-                }
-
-                guard !Task.isCancelled else {
-                    return
-                }
-
-                let revision = revisions[pane.id] ?? 0
-                let isActivePane = pane.id == activePane?.id
-
-                await MainActor.run { [weak self] in
-                    guard let self else {
-                        return
-                    }
-
-                    guard
-                        pane.adjustmentRevision == revision,
-                        pane.loadedImage?.url == loadedImage.url
-                    else {
-                        return
-                    }
-
-                    let histogram = isActivePane ? HistogramComputer.compute(from: finalImage) : nil
-                    publishPaneRenderUpdate(
-                        pane: pane,
-                        renderedImage: finalImage,
-                        adjustedCacheImage: adjusted,
-                        histogram: histogram,
-                        resampleReadout: isActivePane
-                    )
-                }
-            }
-
-            await MainActor.run {
-                updateBlinkTimer()
+            for await (id, image) in group {
+                adjustedImages[id] = image
             }
         }
+
+        // Difference, ΔE and wipe show one combined image, sized like the first pane, in both panes.
+        var composite: CGImage?
+        if
+            layout == .two, compareMode.requiresTwoPanes, compareMode != .blink, targets.count == 2,
+            let left = adjustedImages[targets[0].pane.id],
+            let right = adjustedImages[targets[1].pane.id]
+        {
+            composite = await twoPaneAnalysisRenderer.render(
+                leftImage: left,
+                rightImage: right,
+                mode: compareMode,
+                settings: currentAdjustments.compareMode
+            )
+        }
+
+        for target in targets {
+            let pane = target.pane
+            guard let adjusted = adjustedImages[pane.id] else {
+                continue
+            }
+
+            let finalImage: CGImage
+            if let composite {
+                finalImage = composite
+            } else {
+                finalImage = await imageAnalysisRenderer.render(
+                    baseCGImage: adjusted,
+                    adjustments: currentAdjustments,
+                    forceClippingOverlay: forceClippingOverlay
+                ) ?? adjusted
+            }
+            // Measures the picture itself, like the pixel readout, not the colors of an analysis overlay.
+            let histogram = pane.id == activeID ? await Self.histogram(of: adjusted) : nil
+
+            // The pane may have been given another image while this one was rendering.
+            guard pane.loadToken == target.loadToken, pane.loadedImage?.url == target.loadedImage.url else {
+                continue
+            }
+
+            let scaleSource = composite == nil ? target.loadedImage : targets[0].loadedImage
+            pane.renderedCGImage = finalImage
+            pane.renderedPixelScale = Self.pixelScale(of: scaleSource.cgImage, maxDimension: maxDimension)
+            adjustedImageCache[pane.id] = adjusted
+            if let histogram, pane.id == activePane?.id {
+                activeHistogram = histogram
+                resampleActivePixelReadout()
+            }
+        }
+    }
+
+    /// Full-resolution pixels represented by one pixel of a render limited to `maxDimension`.
+    private static func pixelScale(of image: CGImage, maxDimension: Int?) -> CGSize {
+        guard let maxDimension else {
+            return CGSize(width: 1, height: 1)
+        }
+
+        let reduced = ImagePreviewScaler.targetSize(width: image.width, height: image.height, maxDimension: maxDimension)
+        return CGSize(
+            width: CGFloat(image.width) / CGFloat(reduced.width),
+            height: CGFloat(image.height) / CGFloat(reduced.height)
+        )
+    }
+
+    private nonisolated static func histogram(of image: CGImage) async -> ImageHistogram {
+        HistogramComputer.compute(from: image)
     }
 
     private func sanitizeCompareModeForLayout() {
@@ -1202,23 +1304,26 @@ final class WorkspaceStore {
             return
         }
 
-        var next = adjustments
+        var next = latestAdjustments
         next.compareMode.mode = .normal
         commitAdjustments(next)
     }
 
     private func updateBlinkTimer() {
-        blinkTimer?.invalidate()
-        blinkTimer = nil
-
-        guard isBlinkCompareActive else {
-            publishOnNextMainTurn { [weak self] in
-                self?.blinkShowsSecondary = false
-            }
+        let interval = isBlinkCompareActive ? max(0.25, adjustments.compareMode.blinkIntervalSeconds) : nil
+        guard interval != blinkTimerInterval else {
             return
         }
 
-        let interval = max(0.25, adjustments.compareMode.blinkIntervalSeconds)
+        blinkTimer?.invalidate()
+        blinkTimer = nil
+        blinkTimerInterval = interval
+
+        guard let interval else {
+            blinkShowsSecondary = false
+            return
+        }
+
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.blinkShowsSecondary.toggle()
@@ -1242,6 +1347,7 @@ final class WorkspaceStore {
             }
 
             AdjustmentSessionPersistence.saveValues(self.adjustments.adjustmentValues)
+            PaneOpticsStore.save(self.opticsByFilePath)
         }
     }
 
@@ -1260,7 +1366,8 @@ final class WorkspaceStore {
         }
     }
 
-    private func loadSession(from url: URL) {
+    @discardableResult
+    private func loadSession(from url: URL) -> Bool {
         do {
             let data = try Data(contentsOf: url)
             let raw = try JSONDecoder().decode(ComparisonSessionDocument.self, from: data)
@@ -1269,19 +1376,23 @@ final class WorkspaceStore {
             RecentSessionsStore.record(url)
             reloadRecentSessions()
             statusMessage = L10n.string("status.session_loaded", url.lastPathComponent)
+            return true
         } catch {
             statusMessage = L10n.string("status.session_load_failed", error.localizedDescription)
+            return false
         }
     }
 
     private func makeSessionDocument() -> ComparisonSessionDocument {
-        persistOpticsForActivePane()
+        flushPendingAdjustments()
+        // Session files get shared, so only include optics for the images in this session.
+        let sessionPaths = Set(panes.compactMap { $0.loadedImage?.url.path })
         return ComparisonSessionDocument(
             layout: layout,
             linkMode: linkMode,
             adjustments: adjustments.adjustmentValues,
             inspector: adjustments.inspector,
-            opticsByFilePath: opticsByFilePath,
+            opticsByFilePath: opticsByFilePath.filter { sessionPaths.contains($0.key) },
             panes: panes.compactMap { pane in
                 guard let path = pane.loadedImage?.url.path else {
                     return nil
@@ -1297,8 +1408,33 @@ final class WorkspaceStore {
     }
 
     private func applySessionDocument(_ document: ComparisonSessionDocument) {
+        // Clear the old images first so nothing below is attributed to their files.
+        pendingAdjustments = nil
+        for pane in panes {
+            // A new token makes loads that are still running discard their result.
+            pane.loadToken = UUID()
+            pane.loadedImage = nil
+            pane.renderedCGImage = nil
+            pane.loadState = .empty
+            pane.viewport = ViewportState()
+        }
+        adjustedImageCache.removeAll()
+        activeHistogram = nil
+        highlightRect = nil
+        clearPixelReadout()
+
         layout = document.layout
         linkMode = document.linkMode
+
+        let paneStates = document.panes.sorted { $0.slot < $1.slot }
+        for paneState in paneStates {
+            // Files outside this session keep the optics stored for them.
+            opticsByFilePath[paneState.filePath] = document.opticsByFilePath[paneState.filePath]
+        }
+        PaneOpticsStore.save(opticsByFilePath)
+
+        let firstState = paneStates.first
+        activePaneID = panes.first(where: { $0.slot == firstState?.slot })?.id ?? panes.first?.id
 
         var next = ComparisonAdjustments()
         if let inspector = document.inspector {
@@ -1307,32 +1443,29 @@ final class WorkspaceStore {
             next.inspector.expandedSections = InspectorPreferences.loadExpandedSections()
         }
         next = document.adjustments.applying(to: next)
-        adjustments = next
-        opticsByFilePath = document.opticsByFilePath
-        PaneOpticsStore.save(opticsByFilePath)
-        loadOpticsForActivePane()
-
-        for pane in panes {
-            pane.loadedImage = nil
-            pane.renderedCGImage = nil
-            pane.loadState = .empty
-            pane.viewport = ViewportState()
+        next.optics = firstState.flatMap { opticsByFilePath[$0.filePath] } ?? .neutral
+        if !CompareMode.cases(for: layout).contains(next.compareMode.mode) {
+            next.compareMode.mode = .normal
         }
+        adjustments = next
 
-        for paneState in document.panes {
+        restorePanes(paneStates)
+        updateBlinkTimer()
+    }
+
+    private func restorePanes(_ paneStates: [PaneSessionState]) {
+        for paneState in paneStates {
             guard let pane = panes.first(where: { $0.slot == paneState.slot }) else {
                 continue
             }
 
-            let fileURL = URL(fileURLWithPath: paneState.filePath)
-            if let viewport = paneState.viewport {
-                pane.viewport = viewport
-            }
-            load(url: fileURL, into: pane, restoringViewport: paneState.viewport)
+            load(
+                url: URL(fileURLWithPath: paneState.filePath),
+                into: pane,
+                restoringViewport: paneState.viewport,
+                activates: false
+            )
         }
-
-        sanitizeCompareModeForLayout()
-        updateBlinkTimer()
     }
 
     private func installBypassKeyMonitor() {
@@ -1344,6 +1477,16 @@ final class WorkspaceStore {
             // keyCode 42 = backslash on ANSI/ISO keyboards, independent of locale.
             guard event.keyCode == 42 else {
                 return event
+            }
+
+            // Leave typing (preset names, slider values) and shortcuts alone. Releases always
+            // pass through so the preview cannot get stuck.
+            if event.type == .keyDown {
+                let isTyping = NSApp.keyWindow?.firstResponder is NSText
+                let hasShortcutModifier = !event.modifierFlags.isDisjoint(with: [.command, .control, .option])
+                guard !isTyping, !hasShortcutModifier else {
+                    return event
+                }
             }
 
             Task { @MainActor in
@@ -1362,10 +1505,23 @@ final class WorkspaceStore {
         if let monitor {
             bypassKeyMonitorHandle = KeyMonitorHandle(monitor)
         }
+
+        // The key-up event is lost when the user switches apps while holding the key.
+        resignActiveObserver = NotificationObserverHandle(
+            NotificationCenter.default.addObserver(
+                forName: NSApplication.didResignActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    self?.setTemporaryBypassPreview(false)
+                }
+            }
+        )
     }
 
     private func refreshActiveHistogram() {
-        let cgImage = activePane?.renderedCGImage ?? activePane?.loadedImage?.cgImage
+        let cgImage = activePane.flatMap { adjustedImageCache[$0.id] ?? $0.loadedImage?.cgImage }
         let histogram = cgImage.map { HistogramComputer.compute(from: $0) }
         publishOnNextMainTurn { [weak self] in
             self?.activeHistogram = histogram
@@ -1379,7 +1535,7 @@ final class WorkspaceStore {
     }
 
     private func commitAdjustments(_ next: ComparisonAdjustments) {
-        guard adjustments != next else {
+        guard latestAdjustments != next else {
             return
         }
         pendingAdjustments = next
@@ -1388,12 +1544,12 @@ final class WorkspaceStore {
         }
         isAdjustmentCommitScheduled = true
         Task { @MainActor [weak self] in
+            self?.isAdjustmentCommitScheduled = false
             self?.flushPendingAdjustments()
         }
     }
 
     private func flushPendingAdjustments() {
-        isAdjustmentCommitScheduled = false
         guard let pending = pendingAdjustments else {
             return
         }
@@ -1401,14 +1557,7 @@ final class WorkspaceStore {
         guard adjustments != pending else {
             return
         }
-        let clearOpticsSync = syncingOpticsFromPaneChange
         adjustments = pending
-        if clearOpticsSync {
-            syncingOpticsFromPaneChange = false
-        }
-        if let pendingAdjustments, pendingAdjustments != adjustments {
-            commitAdjustments(pendingAdjustments)
-        }
     }
 
     private func processAdjustmentsChange(from oldValue: ComparisonAdjustments, to newValue: ComparisonAdjustments) {
@@ -1420,20 +1569,13 @@ final class WorkspaceStore {
             InspectorPreferences.saveHistogramDisplayMode(newValue.inspector.histogramDisplayMode)
         }
 
-        if newValue.compareMode.mode != oldValue.compareMode.mode
-            || newValue.compareMode.blinkIntervalSeconds != oldValue.compareMode.blinkIntervalSeconds {
-            updateBlinkTimer()
-        }
-
-        if !syncingOpticsFromPaneChange, newValue.optics != oldValue.optics {
-            persistOpticsForActivePane()
-        }
+        updateBlinkTimer()
 
         if newValue.inspector.pixelSampleSize != oldValue.inspector.pixelSampleSize {
             resampleActivePixelReadout()
         }
 
-        scheduleAdjustmentRefresh()
+        requestRender()
         scheduleAdjustmentAutosave()
     }
 
@@ -1445,6 +1587,7 @@ final class WorkspaceStore {
         let clamped = viewport.clamped()
         if sourcePane.viewport != clamped {
             sourcePane.viewport = clamped
+            scheduleWorkspaceSnapshotSave()
         }
 
         guard linkMode == .synced else {
@@ -1465,6 +1608,7 @@ final class WorkspaceStore {
         transform(&next)
         next = next.clamped()
         activePane.viewport = next
+        scheduleWorkspaceSnapshotSave()
 
         guard linkMode == .synced else {
             return
@@ -1487,35 +1631,13 @@ final class WorkspaceStore {
         }
     }
 
-    private func publishPaneRenderUpdate(
-        pane: ImagePaneState,
-        renderedImage: CGImage,
-        adjustedCacheImage: CGImage,
-        histogram: ImageHistogram?,
-        resampleReadout: Bool
-    ) {
-        publishOnNextMainTurn { [weak self] in
-            guard let self else {
-                return
-            }
-
-            pane.renderedCGImage = renderedImage
-            adjustedImageCache[pane.id] = adjustedCacheImage
-
-            if resampleReadout {
-                activeHistogram = histogram
-                resampleActivePixelReadout()
-            }
-        }
-    }
-
-    private func persistOpticsForActivePane() {
+    private func storeOpticsForActivePane() {
         guard let path = activePane?.loadedImage?.url.path else {
             return
         }
 
-        opticsByFilePath[path] = adjustments.optics
-        PaneOpticsStore.save(opticsByFilePath)
+        // Missing entries mean neutral, which keeps the store from growing with every file opened.
+        opticsByFilePath[path] = adjustments.optics.isNeutral ? nil : adjustments.optics
     }
 
     private func loadOpticsForActivePane() {
@@ -1523,15 +1645,9 @@ final class WorkspaceStore {
             return
         }
 
-        let stored = opticsByFilePath[path] ?? .neutral
-        guard adjustments.optics != stored else {
-            return
-        }
-
-        syncingOpticsFromPaneChange = true
-        var next = adjustments
-        next.optics = stored
-        commitAdjustments(next)
+        flushPendingAdjustments()
+        // Applied right away: a queued change could land after yet another pane is selected.
+        adjustments.optics = opticsByFilePath[path] ?? .neutral
     }
 
     private func writePNG(cgImage: CGImage, to url: URL) -> Bool {
@@ -1591,14 +1707,9 @@ final class WorkspaceStore {
         layout = snapshot.restoredLayout
         linkMode = snapshot.linkMode
 
-        for paneState in snapshot.panes {
-            guard let pane = panes.first(where: { $0.slot == paneState.slot }) else {
-                continue
-            }
-
-            let fileURL = URL(fileURLWithPath: paneState.filePath)
-            load(url: fileURL, into: pane, restoringViewport: paneState.viewport)
-        }
+        let paneStates = snapshot.panes.sorted { $0.slot < $1.slot }
+        activePaneID = panes.first(where: { $0.slot == paneStates.first?.slot })?.id ?? panes.first?.id
+        restorePanes(paneStates)
 
         statusMessage = L10n.string("status.workspace_snapshot_restored")
     }

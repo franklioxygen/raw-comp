@@ -2,6 +2,16 @@ import CoreGraphics
 import Foundation
 
 enum ImagePreviewScaler {
+    static func targetSize(width: Int, height: Int, maxDimension: Int) -> (width: Int, height: Int) {
+        let longest = max(width, height)
+        guard longest > maxDimension else {
+            return (max(1, width), max(1, height))
+        }
+
+        let scale = Double(maxDimension) / Double(longest)
+        return (max(1, Int(Double(width) * scale)), max(1, Int(Double(height) * scale)))
+    }
+
     static func downscale(_ image: CGImage, maxDimension: Int) -> CGImage? {
         let width = image.width
         let height = image.height
@@ -9,9 +19,7 @@ enum ImagePreviewScaler {
             return image
         }
 
-        let scale = Double(maxDimension) / Double(max(width, height))
-        let targetWidth = max(1, Int(Double(width) * scale))
-        let targetHeight = max(1, Int(Double(height) * scale))
+        let (targetWidth, targetHeight) = targetSize(width: width, height: height, maxDimension: maxDimension)
 
         let colorSpace = image.colorSpace ?? CGColorSpaceCreateDeviceRGB()
         guard

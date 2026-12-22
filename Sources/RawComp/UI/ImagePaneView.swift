@@ -12,6 +12,8 @@ struct ImagePaneView: View {
                     ImageCanvasView(
                         loadedImage: loadedImage,
                         displayCGImage: store.displayCGImage(for: pane) ?? loadedImage.cgImage,
+                        displaySize: store.displaySize(for: pane)
+                            ?? CGSize(width: loadedImage.cgImage.width, height: loadedImage.cgImage.height),
                         viewport: pane.viewport,
                         highlightRect: store.highlightRect,
                         showCropOverlay: store.showsCropOverlay(for: pane),
@@ -19,6 +21,9 @@ struct ImagePaneView: View {
                         allowsCropEditing: store.allowsCropEditing(for: pane),
                         locksCropAspect: store.adjustments.geometry.aspectLock,
                         onViewportChange: { store.updateViewport(from: pane.id, viewport: $0) },
+                        onDisplayedRegionChange: { scale, visibleRect in
+                            store.updateDisplayedRegion(for: pane.id, scale: scale, visibleRect: visibleRect)
+                        },
                         onSelect: { store.selectPane(pane.id) },
                         onCropRectChange: { rect in
                             store.setCropRectNormalized(rect)
@@ -73,10 +78,21 @@ struct ImagePaneView: View {
             Text(L10n.string("pane.title", pane.slot + 1))
                 .font(.title3.weight(.semibold))
 
-            L10n.text("pane.empty_description")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 260)
+            switch pane.loadState {
+            case .loading:
+                ProgressView(pane.loadState.label)
+                    .controlSize(.small)
+            case .failed:
+                Label(pane.loadState.label, systemImage: "exclamationmark.triangle")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: 260)
+            case .empty, .ready:
+                L10n.text("pane.empty_description")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 260)
+            }
 
             Button(L10n.string("pane.load_image"), systemImage: "plus") {
                 store.openImages(replacing: pane.id)

@@ -26,6 +26,12 @@ actor ImageAnalysisRenderer {
             return export(image, colorSpace: baseCGImage.colorSpace)
         }
 
+        if adjustments.inspector.enabledSections.contains(.noise),
+           adjustments.noise.noiseEmphasisPreview {
+            image = applyNoiseEmphasis(image, gain: adjustments.compareMode.analysisGain)
+            return export(image, colorSpace: baseCGImage.colorSpace)
+        }
+
         guard adjustments.inspector.enabledSections.contains(.compareMode) else {
             return baseCGImage
         }
@@ -33,12 +39,6 @@ actor ImageAnalysisRenderer {
         if adjustments.blackAndWhite.monochromeCompare,
            adjustments.compareMode.mode == .lumaOnly {
             return baseCGImage
-        }
-
-        if adjustments.inspector.enabledSections.contains(.noise),
-           adjustments.noise.noiseEmphasisPreview {
-            image = applyNoiseEmphasis(image, gain: adjustments.compareMode.analysisGain)
-            return export(image, colorSpace: baseCGImage.colorSpace)
         }
 
         let gain = adjustments.compareMode.analysisGain
@@ -72,16 +72,7 @@ actor ImageAnalysisRenderer {
     }
 
     private func applyLumaOnly(_ image: CIImage) -> CIImage {
-        guard let filter = CIFilter(name: "CIColorMatrix") else {
-            return image
-        }
-
-        filter.setValue(image, forKey: kCIInputImageKey)
-        filter.setValue(CIVector(x: 0.2126, y: 0.2126, z: 0.2126, w: 0), forKey: "inputRVector")
-        filter.setValue(CIVector(x: 0.7152, y: 0.7152, z: 0.7152, w: 0), forKey: "inputGVector")
-        filter.setValue(CIVector(x: 0.0722, y: 0.0722, z: 0.0722, w: 0), forKey: "inputBVector")
-        filter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
-        return filter.outputImage ?? image
+        image.weightedGray(red: 0.2126, green: 0.7152, blue: 0.0722)
     }
 
     private func applyFalseColor(_ image: CIImage, gain: Double) -> CIImage {
@@ -132,7 +123,7 @@ actor ImageAnalysisRenderer {
         if let filter = CIFilter(name: "CIHighlightShadowAdjust") {
             filter.setValue(result, forKey: kCIInputImageKey)
             filter.setValue(0.35 * gain, forKey: "inputShadowAmount")
-            filter.setValue(0, forKey: "inputHighlightAmount")
+            filter.setValue(1, forKey: "inputHighlightAmount")
             if let output = filter.outputImage {
                 result = output
             }
@@ -152,65 +143,26 @@ actor ImageAnalysisRenderer {
         return filter.outputImage ?? image
     }
 
+    /// Tints clipped highlights red and crushed shadows blue, using the histogram's thresholds.
     private func applyClippingOverlay(_ image: CIImage) -> CIImage {
-        guard
-            let threshold = CIFilter(name: "CIColorThreshold"),
-            let blend = CIFilter(name: "CIBlendWithMask"),
-            let redOverlay = CIFilter(name: "CIConstantColorGenerator"),
-            let blueOverlay = CIFilter(name: "CIConstantColorGenerator")
-        else {
-            return image
-        }
-
-        threshold.setValue(image, forKey: kCIInputImageKey)
-        threshold.setValue(0.98, forKey: "inputThreshold")
-        guard let highlightMask = threshold.outputImage else {
-            return image
-        }
-
-        redOverlay.setValue(CIColor(red: 1, green: 0, blue: 0, alpha: 0.55), forKey: kCIInputColorKey)
-        guard let redImage = redOverlay.outputImage?.cropped(to: image.extent) else {
-            return image
-        }
-
-        blend.setValue(redImage, forKey: kCIInputImageKey)
-        blend.setValue(image, forKey: kCIInputBackgroundImageKey)
-        blend.setValue(highlightMask, forKey: kCIInputMaskImageKey)
-        var result = blend.outputImage ?? image
-
-        guard let shadowThreshold = CIFilter(name: "CIColorInvert") else {
-            return result
-        }
-
-        let lowImage = image.applyingFilter("CIColorControls", parameters: [
-            kCIInputBrightnessKey: -0.45,
-            kCIInputContrastKey: 4
+        let brightestChannel = image
+            .applyingFilter("CILinearToSRGBToneCurve")
+            .applyingFilter("CIMaximumComponent")
+        let highlightMask = brightestChannel.applyingFilter("CIColorThreshold", parameters: [
+            "inputThreshold": (Double(HistogramComputer.highlightClipLevel) - 0.5) / 255,
         ])
+        let shadowMask = brightestChannel
+            .applyingFilter("CIColorInvert")
+            .applyingFilter("CIColorThreshold", parameters: [
+                "inputThreshold": 1 - (Double(HistogramComputer.shadowClipLevel) + 0.5) / 255,
+            ])
 
-        shadowThreshold.setValue(lowImage, forKey: kCIInputImageKey)
-        guard let inverted = shadowThreshold.outputImage else {
-            return result
-        }
+        let withHighlights = tint(image, color: CIColor(red: 1, green: 0, blue: 0, alpha: 0.55), mask: highlightMask)
+        return tint(withHighlights, color: CIColor(red: 0.2, green: 0.45, blue: 1, alpha: 0.55), mask: shadowMask)
+    }
 
-        let shadowMaskFilter = CIFilter(name: "CIColorThreshold")
-        shadowMaskFilter?.setValue(inverted, forKey: kCIInputImageKey)
-        shadowMaskFilter?.setValue(0.92, forKey: "inputThreshold")
-        guard let shadowMask = shadowMaskFilter?.outputImage else {
-            return result
-        }
-
-        blueOverlay.setValue(CIColor(red: 0.2, green: 0.45, blue: 1, alpha: 0.55), forKey: kCIInputColorKey)
-        guard let blueImage = blueOverlay.outputImage?.cropped(to: image.extent) else {
-            return result
-        }
-
-        blend.setValue(blueImage, forKey: kCIInputImageKey)
-        blend.setValue(result, forKey: kCIInputBackgroundImageKey)
-        blend.setValue(shadowMask, forKey: kCIInputMaskImageKey)
-        if let blended = blend.outputImage {
-            result = blended
-        }
-
-        return result
+    private func tint(_ image: CIImage, color: CIColor, mask: CIImage) -> CIImage {
+        let tinted = CIImage(color: color).cropped(to: image.extent).composited(over: image)
+        return ColorMixerHueMask.blend(original: image, adjusted: tinted, mask: mask)
     }
 }

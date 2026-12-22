@@ -44,6 +44,9 @@ actor ImageAdjustmentRenderer {
         }
 
         var image = CIImage(cgImage: sourceCGImage)
+        let sourceExtent = image.extent
+        // Pixel radii are defined at full resolution; shrink them for downscaled previews.
+        let radiusScale = Double(sourceCGImage.width) / Double(max(loadedImage.cgImage.width, 1))
 
         if appliesLight {
             image = applyLight(image, light: adjustments.light)
@@ -62,11 +65,11 @@ actor ImageAdjustmentRenderer {
         }
 
         if appliesPresence {
-            image = applyPresence(image, presence: adjustments.presence)
+            image = applyPresence(image, presence: adjustments.presence, radiusScale: radiusScale)
         }
 
         if appliesNoise {
-            image = applyNoise(image, noise: adjustments.noise)
+            image = applyNoise(image, noise: adjustments.noise, radiusScale: radiusScale)
         }
 
         if appliesOptics {
@@ -76,6 +79,9 @@ actor ImageAdjustmentRenderer {
                 usesRawPipeline: loadedImage.metadata.usesRawPipeline
             )
         }
+
+        // Only geometry may change the frame; filters that grow or shrink it would misalign panes.
+        image = image.cropped(to: sourceExtent)
 
         if appliesGeometry {
             image = applyGeometry(image, geometry: adjustments.geometry)
@@ -97,24 +103,28 @@ actor ImageAdjustmentRenderer {
             }
         }
 
-        if light.highlights != 0 || light.shadows != 0, let filter = CIFilter(name: "CIHighlightShadowAdjust") {
+        if light.highlights < 0 || light.shadows != 0, let filter = CIFilter(name: "CIHighlightShadowAdjust") {
             filter.setValue(result, forKey: kCIInputImageKey)
             filter.setValue(light.shadows / 100, forKey: "inputShadowAmount")
-            filter.setValue(light.highlights / 100, forKey: "inputHighlightAmount")
+            // 1 is the filter's neutral value; lower values recover highlights.
+            filter.setValue(1 + min(light.highlights, 0) / 100, forKey: "inputHighlightAmount")
             if let output = filter.outputImage {
                 result = output
             }
         }
 
-        if light.whites != 0 || light.blacks != 0, let filter = CIFilter(name: "CIColorClamp") {
-            let maxValue = min(1, 1 - (light.whites / 100) * 0.15)
-            let minValue = max(0, (light.blacks / 100) * 0.15)
-            filter.setValue(result, forKey: kCIInputImageKey)
-            filter.setValue(CIVector(x: minValue, y: minValue, z: minValue, w: 1), forKey: "inputMinComponents")
-            filter.setValue(CIVector(x: maxValue, y: maxValue, z: maxValue, w: 1), forKey: "inputMaxComponents")
-            if let output = filter.outputImage {
-                result = output
-            }
+        if light.highlights > 0 {
+            // CIHighlightShadowAdjust cannot brighten highlights, so lift the upper quarter instead.
+            let points = ToneCurvePoints(
+                point1: CGPoint(x: 0.25, y: 0.25),
+                point2: CGPoint(x: 0.5, y: 0.5),
+                point3: CGPoint(x: 0.75, y: 0.75 + (light.highlights / 100) * 0.15)
+            )
+            result = applyMasterToneCurve(result, points: points) ?? result
+        }
+
+        if light.whites != 0 || light.blacks != 0 {
+            result = applyLevels(result, whites: light.whites, blacks: light.blacks)
         }
 
         if light.gamma != 1, let filter = CIFilter(name: "CIGammaAdjust") {
@@ -138,6 +148,21 @@ actor ImageAdjustmentRenderer {
         return result
     }
 
+    /// Moves the white and black points by up to 15% in display (gamma-encoded) space.
+    private func applyLevels(_ image: CIImage, whites: Double, blacks: Double) -> CIImage {
+        let whitePoint = 1 + (whites / 100) * 0.15
+        let blackPoint = (blacks / 100) * 0.15
+        return image
+            .applyingFilter("CILinearToSRGBToneCurve")
+            .scaledRGB(by: whitePoint - blackPoint, bias: blackPoint)
+            .applyingFilter("CIColorClamp", parameters: [
+                "inputMinComponents": CIVector(x: 0, y: 0, z: 0, w: 0),
+                "inputMaxComponents": CIVector(x: 1, y: 1, z: 1, w: 1),
+            ])
+            .applyingFilter("CISRGBToneCurveToLinear")
+            .cropped(to: image.extent)
+    }
+
     private func applyToneCurve(_ image: CIImage, toneCurve: ToneCurveAdjustments) -> CIImage {
         var result = image
         for channel in ToneCurveChannel.allCases {
@@ -148,8 +173,7 @@ actor ImageAdjustmentRenderer {
             result = applyToneCurveChannel(
                 result,
                 points: points,
-                channel: channel,
-                original: image
+                channel: channel
             )
         }
         return result
@@ -158,8 +182,7 @@ actor ImageAdjustmentRenderer {
     private func applyToneCurveChannel(
         _ image: CIImage,
         points: ToneCurvePoints,
-        channel: ToneCurveChannel,
-        original: CIImage
+        channel: ToneCurveChannel
     ) -> CIImage {
         guard let curved = applyMasterToneCurve(image, points: points) else {
             return image
@@ -169,17 +192,16 @@ actor ImageAdjustmentRenderer {
             return curved
         }
 
-        guard
-            let mask = HueMaskGenerator.maskImage(
-                for: original,
-                target: .toneChannel(channel),
-                context: context
-            )
-        else {
-            return curved
-        }
-
-        return ColorMixerHueMask.blend(original: image, adjusted: curved, mask: mask)
+        // Take the curved values for this channel only and keep the other two as they were.
+        let curvedChannel = curved.keepingChannels(
+            red: channel == .red, green: channel == .green, blue: channel == .blue
+        )
+        let otherChannels = image.keepingChannels(
+            red: channel != .red, green: channel != .green, blue: channel != .blue
+        )
+        return curvedChannel.applyingFilter("CIMaximumCompositing", parameters: [
+            kCIInputBackgroundImageKey: otherChannels,
+        ])
     }
 
     private func applyMasterToneCurve(_ image: CIImage, points: ToneCurvePoints) -> CIImage? {
@@ -257,7 +279,7 @@ actor ImageAdjustmentRenderer {
             }
 
             let adjusted = applyColorBand(result, mixer: bandMixer)
-            guard let mask = ColorMixerHueMask.maskImage(for: result, band: band, context: context) else {
+            guard let mask = ColorMixerHueMask.maskImage(for: result, band: band) else {
                 result = adjusted
                 continue
             }
@@ -300,17 +322,7 @@ actor ImageAdjustmentRenderer {
 
     private func applyMonochrome(_ image: CIImage, blackAndWhite: BlackAndWhiteAdjustments) -> CIImage {
         let weights = monochromeWeights(from: blackAndWhite)
-        guard let filter = CIFilter(name: "CIColorMatrix") else {
-            return image
-        }
-
-        filter.setValue(image, forKey: kCIInputImageKey)
-        filter.setValue(CIVector(x: weights.x, y: weights.x, z: weights.x, w: 0), forKey: "inputRVector")
-        filter.setValue(CIVector(x: weights.y, y: weights.y, z: weights.y, w: 0), forKey: "inputGVector")
-        filter.setValue(CIVector(x: weights.z, y: weights.z, z: weights.z, w: 0), forKey: "inputBVector")
-        filter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
-        filter.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputBiasVector")
-        return filter.outputImage ?? image
+        return image.weightedGray(red: weights.x, green: weights.y, blue: weights.z)
     }
 
     private func monochromeWeights(from blackAndWhite: BlackAndWhiteAdjustments) -> (x: CGFloat, y: CGFloat, z: CGFloat) {
@@ -330,8 +342,9 @@ actor ImageAdjustmentRenderer {
         return (rx / sum, gy / sum, bz / sum)
     }
 
-    private func applyNoise(_ image: CIImage, noise: NoiseAdjustments) -> CIImage {
-        var result = image
+    private func applyNoise(_ image: CIImage, noise: NoiseAdjustments, radiusScale: Double) -> CIImage {
+        // Work on an edge-extended copy so blurs don't pull transparency in from the border.
+        var result = image.clampedToExtent()
 
         if noise.luminanceNR > 0, let filter = CIFilter(name: "CINoiseReduction") {
             filter.setValue(result, forKey: kCIInputImageKey)
@@ -340,15 +353,23 @@ actor ImageAdjustmentRenderer {
             if let output = filter.outputImage {
                 result = output
             }
+
+            if noise.luminanceContrast > 0 {
+                // Restore some of the local contrast that smoothing removed.
+                result = result.applyingFilter("CIUnsharpMask", parameters: [
+                    kCIInputRadiusKey: 6 * radiusScale,
+                    kCIInputIntensityKey: noise.luminanceContrast / 100,
+                ])
+            }
         }
 
         if noise.colorNR > 0 {
-            let sigma = noise.colorNR / 35
+            // Smoothness widens the chroma blur, detail narrows it; both are neutral at 50.
+            let smoothness = 0.5 + noise.colorSmoothness / 100
+            let detail = 1.5 - noise.colorDetail / 100
+            let sigma = (noise.colorNR / 35) * smoothness * detail * radiusScale
             let blurred = result.applyingGaussianBlur(sigma: sigma)
-            // Blend chroma from the blurred image with luma from the original:
-            // convert both to luma-only, subtract to get a chroma-restore mask,
-            // then use CIColorBlendMode to take hue/saturation from blurred and
-            // luminosity from the unblurred source.
+            // Take hue/saturation from the blurred copy and luminosity from the unblurred source.
             if let blend = CIFilter(name: "CIColorBlendMode") {
                 blend.setValue(blurred, forKey: kCIInputImageKey)
                 blend.setValue(result, forKey: kCIInputBackgroundImageKey)
@@ -361,15 +382,26 @@ actor ImageAdjustmentRenderer {
             }
         }
 
-        if noise.defringePurple > 0 || noise.defringeGreen > 0, let filter = CIFilter(name: "CIVibrance") {
-            filter.setValue(result, forKey: kCIInputImageKey)
-            filter.setValue(-(noise.defringePurple + noise.defringeGreen) / 200, forKey: "inputAmount")
-            if let output = filter.outputImage {
-                result = output
-            }
+        if noise.defringePurple > 0 {
+            result = defringe(result, amount: noise.defringePurple / 100, centerHue: 280, hueWidth: 45)
         }
 
-        return result
+        if noise.defringeGreen > 0 {
+            result = defringe(result, amount: noise.defringeGreen / 100, centerHue: 120, hueWidth: 45)
+        }
+
+        return result.cropped(to: image.extent)
+    }
+
+    private func defringe(_ image: CIImage, amount: Double, centerHue: Double, hueWidth: Double) -> CIImage {
+        guard let mask = HueMaskGenerator.maskImage(for: image, centerHue: centerHue, hueWidth: hueWidth) else {
+            return image
+        }
+
+        let desaturated = image.applyingFilter("CIColorControls", parameters: [
+            kCIInputSaturationKey: max(0, 1 - amount)
+        ])
+        return ColorMixerHueMask.blend(original: image, adjusted: desaturated, mask: mask)
     }
 
     private func applyOptics(
@@ -403,12 +435,13 @@ actor ImageAdjustmentRenderer {
 
         // CIPinchDistortion produces a creative barrel/pincushion effect, not a physical lens model.
         if distortionAmount != 0, let filter = CIFilter(name: "CIPinchDistortion") {
-            filter.setValue(result, forKey: kCIInputImageKey)
+            let extent = image.extent
+            filter.setValue(result.clampedToExtent(), forKey: kCIInputImageKey)
             filter.setValue(distortionAmount / 400, forKey: kCIInputScaleKey)
-            filter.setValue(CIVector(x: result.extent.midX, y: result.extent.midY), forKey: kCIInputCenterKey)
-            filter.setValue(min(result.extent.width, result.extent.height) * 0.45, forKey: kCIInputRadiusKey)
+            filter.setValue(CIVector(x: extent.midX, y: extent.midY), forKey: kCIInputCenterKey)
+            filter.setValue(min(extent.width, extent.height) * 0.45, forKey: kCIInputRadiusKey)
             if let output = filter.outputImage {
-                result = output
+                result = output.cropped(to: extent)
             }
         }
 
@@ -423,37 +456,41 @@ actor ImageAdjustmentRenderer {
         return result
     }
 
+    /// Divides the image by a heavily blurred copy of itself, then restores its average level.
     private func applyFlatFieldCorrection(_ image: CIImage, usesRawPipeline: Bool) -> CIImage {
-        let sigma: Double = usesRawPipeline ? 90 : 55
-        let blurred = image.clampedToExtent().applyingGaussianBlur(sigma: sigma)
-        let clampedBlur = blurred.applyingFilter("CIColorClamp", parameters: [
-            "inputMinComponents": CIVector(x: 0.08, y: 0.08, z: 0.08, w: 0),
-            "inputMaxComponents": CIVector(x: 1, y: 1, z: 1, w: 1)
+        let extent = image.extent
+        // Relative to the frame, so previews and full renders match.
+        let sigma = max(extent.width, extent.height) * (usesRawPipeline ? 0.06 : 0.04)
+        let illumination = image
+            .clampedToExtent()
+            .applyingGaussianBlur(sigma: sigma)
+            .weightedGray(red: 0.2126, green: 0.7152, blue: 0.0722)
+            .applyingFilter("CIColorClamp", parameters: [
+                "inputMinComponents": CIVector(x: 0.01, y: 0.01, z: 0.01, w: 0),
+                "inputMaxComponents": CIVector(x: 1, y: 1, z: 1, w: 1),
+            ])
+            .cropped(to: extent)
+        let averageLevel = illumination
+            .applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: extent)])
+            .clampedToExtent()
+            .cropped(to: extent)
+
+        // Scaling before the division keeps the blend mode from clipping at 1.
+        let scaled = image.applyingFilter("CIMultiplyCompositing", parameters: [
+            kCIInputBackgroundImageKey: averageLevel,
         ])
-
-        guard let filter = CIFilter(name: "CIDivideBlendMode") else {
-            return image
-        }
-
-        filter.setValue(image, forKey: kCIInputImageKey)
-        filter.setValue(clampedBlur, forKey: kCIInputBackgroundImageKey)
-        guard let divided = filter.outputImage else {
-            return image
-        }
-
-        return divided.applyingFilter("CIColorControls", parameters: [
-            kCIInputBrightnessKey: usesRawPipeline ? 0 : -0.02,
-            kCIInputContrastKey: 1.04,
-            kCIInputSaturationKey: 1
-        ])
+        // CIDivideBlendMode computes background / input.
+        return illumination
+            .applyingFilter("CIDivideBlendMode", parameters: [kCIInputBackgroundImageKey: scaled])
+            .cropped(to: extent)
     }
 
-    private func applyPresence(_ image: CIImage, presence: PresenceAdjustments) -> CIImage {
-        var result = image
+    private func applyPresence(_ image: CIImage, presence: PresenceAdjustments, radiusScale: Double) -> CIImage {
+        var result = image.clampedToExtent()
 
         if presence.clarity != 0, let filter = CIFilter(name: "CIUnsharpMask") {
             filter.setValue(result, forKey: kCIInputImageKey)
-            filter.setValue(12, forKey: kCIInputRadiusKey)
+            filter.setValue(12 * radiusScale, forKey: kCIInputRadiusKey)
             filter.setValue(presence.clarity / 80, forKey: kCIInputIntensityKey)
             if let output = filter.outputImage {
                 result = output
@@ -462,7 +499,7 @@ actor ImageAdjustmentRenderer {
 
         if presence.texture != 0, let filter = CIFilter(name: "CIUnsharpMask") {
             filter.setValue(result, forKey: kCIInputImageKey)
-            filter.setValue(2.5, forKey: kCIInputRadiusKey)
+            filter.setValue(2.5 * radiusScale, forKey: kCIInputRadiusKey)
             filter.setValue(presence.texture / 120, forKey: kCIInputIntensityKey)
             if let output = filter.outputImage {
                 result = output
@@ -475,7 +512,7 @@ actor ImageAdjustmentRenderer {
             if let filter = CIFilter(name: "CISharpenLuminance") {
                 filter.setValue(result, forKey: kCIInputImageKey)
                 filter.setValue((presence.sharpenAmount / 100) * detailScale, forKey: kCIInputSharpnessKey)
-                filter.setValue(presence.sharpenRadius, forKey: kCIInputRadiusKey)
+                filter.setValue(presence.sharpenRadius * radiusScale, forKey: kCIInputRadiusKey)
                 sharpened = filter.outputImage ?? result
             } else {
                 sharpened = result
@@ -488,7 +525,7 @@ actor ImageAdjustmentRenderer {
             }
         }
 
-        return result
+        return result.cropped(to: image.extent)
     }
 
     private func edgeSharpenMask(for image: CIImage, amount: Double) -> CIImage? {
@@ -546,7 +583,8 @@ actor ImageAdjustmentRenderer {
 
         var result = transform == .identity ? image : image.transformed(by: transform)
 
-        if geometry.cropRectNormalized != GeometryAdjustments.defaultCropRect {
+        // While the overlay is up the full frame stays visible so the crop can be edited against it.
+        if !geometry.showCropOverlay, geometry.cropRectNormalized != GeometryAdjustments.defaultCropRect {
             let rect = geometry.cropRectNormalized.clampedUnit()
             let extent = result.extent
             let crop = CGRect(

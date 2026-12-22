@@ -4,22 +4,21 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION_SOURCE_FILE="$ROOT_DIR/Sources/RawComp/AppVersion.swift"
+INFO_PLIST="$ROOT_DIR/Sources/RawComp/Info.plist"
 RELEASE_WORKFLOW_NAME="Release"
 RELEASE_WORKFLOW_PATH=".github/workflows/release.yml"
 WORKFLOW_ACTIVATION_POLL_ATTEMPTS=30
 WORKFLOW_ACTIVATION_POLL_SECONDS=2
 WORKFLOW_RUN_POLL_ATTEMPTS=20
 WORKFLOW_RUN_POLL_SECONDS=3
-VERSION_SOURCE_FILE_BACKUP=""
 ROLLBACK_ON_EXIT=0
 
 cleanup() {
   local exit_code=$?
 
-  if [[ $ROLLBACK_ON_EXIT -eq 1 && -n "$VERSION_SOURCE_FILE_BACKUP" && -f "$VERSION_SOURCE_FILE_BACKUP" ]]; then
-    mv "$VERSION_SOURCE_FILE_BACKUP" "$VERSION_SOURCE_FILE"
-  elif [[ -n "$VERSION_SOURCE_FILE_BACKUP" && -f "$VERSION_SOURCE_FILE_BACKUP" ]]; then
-    rm -f "$VERSION_SOURCE_FILE_BACKUP"
+  if [[ $ROLLBACK_ON_EXIT -eq 1 ]]; then
+    # The release starts from a clean worktree, so HEAD holds the original files.
+    git -C "$ROOT_DIR" checkout -q HEAD -- "$VERSION_SOURCE_FILE" "$INFO_PLIST"
   fi
 
   exit "$exit_code"
@@ -38,7 +37,7 @@ Examples:
 
 The script will:
   1. Require a clean git worktree on the default branch.
-  2. Bump Sources/RawComp/AppVersion.swift.
+  2. Bump Sources/RawComp/AppVersion.swift and Info.plist.
   3. Commit the version bump, create and push tag v<version>.
   4. GitHub Actions will build, package, and publish the release.
 EOF
@@ -212,6 +211,10 @@ apply_version_bump() {
 
   perl -0pi -e 's/static let marketingVersion = "[^"]+"/static let marketingVersion = "'"${version}"'"/g' "$VERSION_SOURCE_FILE"
   perl -0pi -e 's/static let buildNumber = "[^"]+"/static let buildNumber = "'"${build_number}"'"/g' "$VERSION_SOURCE_FILE"
+  /usr/libexec/PlistBuddy \
+    -c "Set :CFBundleShortVersionString ${version}" \
+    -c "Set :CFBundleVersion ${build_number}" \
+    "$INFO_PLIST"
 }
 
 main() {
@@ -279,14 +282,14 @@ main() {
 
   printf 'Releasing %s (build %s -> %s)\n' "$next_version" "$current_build" "$next_build"
 
-  VERSION_SOURCE_FILE_BACKUP="${VERSION_SOURCE_FILE}.release.bak"
-  cp "$VERSION_SOURCE_FILE" "$VERSION_SOURCE_FILE_BACKUP"
   ROLLBACK_ON_EXIT=1
 
   apply_version_bump "$next_version" "$next_build"
 
-  git -C "$ROOT_DIR" add "$VERSION_SOURCE_FILE"
+  git -C "$ROOT_DIR" add "$VERSION_SOURCE_FILE" "$INFO_PLIST"
   git -C "$ROOT_DIR" commit -m "chore(release): ${tag}"
+  # From here on the bump is part of history; restoring the old files would only dirty the tree.
+  ROLLBACK_ON_EXIT=0
   git -C "$ROOT_DIR" tag -a "$tag" -m "$tag"
   git -C "$ROOT_DIR" push origin HEAD
   workflow_id="$(wait_for_release_workflow "$repo")"
@@ -303,8 +306,6 @@ main() {
     run_url="$(wait_for_release_workflow_run "$repo" "$workflow_id" "$dispatch_started_at" || true)"
     [[ -n "$run_url" ]] || fail "Release workflow did not appear after manual dispatch for ${tag}."
   fi
-
-  ROLLBACK_ON_EXIT=0
 
   printf 'Pushed %s — GitHub Actions will build and publish the release.\n' "$tag"
   printf 'Workflow: %s\n' "$run_url"

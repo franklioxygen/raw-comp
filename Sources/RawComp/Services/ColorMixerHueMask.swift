@@ -2,8 +2,8 @@ import CoreImage
 import Foundation
 
 enum ColorMixerHueMask {
-    static func maskImage(for source: CIImage, band: ColorBandID, context: CIContext) -> CIImage? {
-        HueMaskGenerator.maskImage(for: source, target: .colorBand(band), context: context)
+    static func maskImage(for source: CIImage, band: ColorBandID) -> CIImage? {
+        HueMaskGenerator.maskImage(for: source, centerHue: band.centerHueDegrees, hueWidth: band.hueWidthDegrees)
     }
 
     static func blend(original: CIImage, adjusted: CIImage, mask: CIImage) -> CIImage {

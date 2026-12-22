@@ -30,11 +30,12 @@ final class ImagePaneState: Identifiable {
 
     var loadedImage: LoadedImage?
     var renderedCGImage: CGImage?
+    /// Full-resolution pixels covered by one pixel of `renderedCGImage`; above 1 for previews.
+    var renderedPixelScale = CGSize(width: 1, height: 1)
     var loadState: PaneLoadState = .empty
     var viewport = ViewportState()
 
     var loadToken = UUID()
-    var adjustmentRevision = 0
 
     init(slot: Int) {
         self.slot = slot
