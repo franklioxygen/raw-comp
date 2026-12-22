@@ -76,7 +76,8 @@ struct ValueSlider: View {
             }
         }
         .accessibilityRepresentation {
-            Slider(value: Binding(get: { value }, set: set), in: range) {
+            // A closure, not `set: set`: passing the method itself crashes the Swift 6.1 compiler.
+            Slider(value: Binding(get: { value }, set: { set($0) }), in: range) {
                 Text(title)
             }
         }
