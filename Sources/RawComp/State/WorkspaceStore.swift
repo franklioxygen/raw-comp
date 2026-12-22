@@ -114,8 +114,8 @@ final class WorkspaceStore {
     private var activePaneID: UUID?
     private var renderTask: Task<Void, Never>?
     private var needsRender = false
-    private var blinkTimer: Timer?
-    private var blinkTimerInterval: Double?
+    private var blinkTask: Task<Void, Never>?
+    private var blinkInterval: Double?
     private var resignActiveObserver: NotificationObserverHandle?
     private var bypassKeyMonitorHandle: KeyMonitorHandle?
     private(set) var temporaryBypassPreview = false
@@ -1438,26 +1438,30 @@ final class WorkspaceStore {
 
     private func updateBlinkTimer() {
         let interval = isBlinkCompareActive ? max(0.25, adjustments.compareMode.blinkIntervalSeconds) : nil
-        guard interval != blinkTimerInterval else {
+        guard interval != blinkInterval else {
             return
         }
 
-        blinkTimer?.invalidate()
-        blinkTimer = nil
-        blinkTimerInterval = interval
+        blinkTask?.cancel()
+        blinkTask = nil
+        blinkInterval = interval
 
         guard let interval else {
             blinkShowsSecondary = false
             return
         }
 
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.blinkShowsSecondary.toggle()
+        // A task instead of a run loop timer: it can't fire late after being cancelled, ends with
+        // the store, and keeps going while the main thread is busy.
+        blinkTask = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(interval))
+                guard !Task.isCancelled, let self else {
+                    return
+                }
+                self.blinkShowsSecondary.toggle()
             }
         }
-        RunLoop.main.add(timer, forMode: .common)
-        blinkTimer = timer
     }
 
     private func scheduleAdjustmentAutosave() {

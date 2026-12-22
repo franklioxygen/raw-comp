@@ -32,14 +32,17 @@ jobs:
         run: shellcheck --severity=warning scripts/*.sh
 
   test:
-    name: Test (${{ matrix.os }})
+    name: Test (Xcode ${{ matrix.xcode }})
     strategy:
       fail-fast: false
       matrix:
-        # The newest system, and the oldest one GitHub offers: the app supports macOS 14 and later.
-        os: [macos-latest, macos-15]
-    runs-on: ${{ matrix.os }}
+        # The oldest compiler the package supports, and the newest one on this runner.
+        xcode: ["16.4", "26.3"]
+    # Not macos-latest: jobs for it have waited for a free machine until GitHub cancelled them.
+    runs-on: macos-15
     timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app
     steps:
       - uses: actions/checkout@v7
 
@@ -54,9 +57,11 @@ jobs:
 
   package:
     name: Package and launch
-    # Same runner and commands as the release workflow, so problems show up before a tag is pushed.
-    runs-on: macos-latest
+    # Same commands as the release workflow, so problems show up before a tag is pushed.
+    runs-on: macos-15
     timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app
     steps:
       - uses: actions/checkout@v7
 

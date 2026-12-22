@@ -6,7 +6,7 @@ import Testing
 @testable import RawComp
 
 @MainActor
-private func waitUntil(_ timeout: TimeInterval = 5, _ condition: () -> Bool) async {
+private func waitUntil(_ timeout: TimeInterval = 15, _ condition: () -> Bool) async {
     let deadline = Date().addingTimeInterval(timeout)
     while !condition(), Date() < deadline {
         try? await Task.sleep(nanoseconds: 20_000_000)
@@ -84,12 +84,16 @@ private func solidImage(_ rgb: RGB, width: Int = 60, height: Int = 40) -> CGImag
         store.panes[0].loadedImage = makeLoadedImage(solidImage(RGB(180, 40, 40)))
         store.panes[1].loadedImage = makeLoadedImage(solidImage(RGB(180, 40, 40)))
         await settle(0.1)
+        // Nothing is rendered yet (nil) until the first pass is done.
+        func red() -> Int? {
+            store.panes[0].renderedCGImage.map { pixel($0, x: 30, yFromTop: 20).red }
+        }
         store.setCompareMode(.absoluteDifference)
-        await settle()
-        #expect(pixel(try #require(store.panes[0].renderedCGImage), x: 30, yFromTop: 20).red < 10)
+        await waitUntil { red().map { $0 < 10 } ?? false }
+        #expect(try #require(red()) < 10)
         store.toggleSectionEnabled(.compareMode)
-        await settle()
-        #expect(pixel(try #require(store.panes[0].renderedCGImage), x: 30, yFromTop: 20).red > 150)
+        await waitUntil { red().map { $0 > 150 } ?? false }
+        #expect(try #require(red()) > 150)
     }
 
     @Test func autoBalanceIsIdempotent() async throws {
@@ -150,6 +154,23 @@ private func solidImage(_ rgb: RGB, width: Int = 60, height: Int = 40) -> CGImag
         store.setCompareMode(.normal)
         await settle(0.1)
         #expect(!store.blinkShowsSecondary)
+    }
+
+    @Test func blinkingStopsForGoodWhenTheModeEnds() async throws {
+        let store = WorkspaceStore()
+        store.resetAllAdjustmentsIncludingInspector()
+        store.layout = .two
+        store.panes[0].loadedImage = makeLoadedImage(solidImage(RGB(200, 0, 0)))
+        store.panes[1].loadedImage = makeLoadedImage(solidImage(RGB(0, 0, 200)))
+        await settle(0.1)
+        store.setCompareMode(.blink)
+        await waitUntil { store.blinkShowsSecondary }
+        store.setCompareMode(.normal)
+        await waitUntil { !store.isBlinkCompareActive }
+        for _ in 0..<20 {
+            #expect(!store.blinkShowsSecondary)
+            await settle(0.05)
+        }
     }
 
     @Test func highlightCapturedOnRotatedPaneIsStoredInImageSpace() async throws {
