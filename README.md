@@ -90,7 +90,7 @@ You can also open `Package.swift` in Xcode and run the app there.
 ## Basic Workflow
 
 1. Launch RawComp.
-2. Drop your images into the window, or choose `Open Images…` (`⌘O`). Several files fill the panes in order; one more file goes to the next free pane.
+2. Drop your images into the window, or choose `Open Images…` (`⌘O`). Several files fill the panes in order; one more file goes to the next free pane. No photos at hand? Choose `Open Sample Images`.
 3. Pick the 2, 3, 4, or 6 pane layout in the toolbar.
 4. Choose how to compare in the bar above the images: side by side, wipe, blink, difference, or ΔE (2-pane layout), or luma, clipping, false color, edges, and noise. In wipe mode, drag the divider in the image.
 5. Zoom, fit, and rotate from the status bar below the images. The link button in the toolbar decides whether all images move together.
@@ -148,6 +148,10 @@ When debugging in Xcode, prefer launching as a real app bundle (avoids `CFBundle
 Or set the Xcode scheme **Run** executable to `dist/RawComp-Debug.app`.
 
 RawComp remains a comparison tool, not a full photo library or destructive RAW editor.
+
+## Sample Images
+
+Both sample images are made from [Red boat Eretria Greece](https://commons.wikimedia.org/wiki/File:Red_boat_Eretria_Greece.jpg) by Jebulon, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They are scaled to 1920×1280 and saved at two JPEG qualities, without the location data.
 
 ## Product Spec
 

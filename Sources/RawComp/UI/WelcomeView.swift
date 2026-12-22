@@ -33,6 +33,11 @@ struct WelcomeView: View {
             }
             .controlSize(.large)
 
+            Button(L10n.string("menu.open_samples")) {
+                store.openSampleImages()
+            }
+            .buttonStyle(.link)
+
             if !store.recentSessions.isEmpty {
                 recentSessions
             }

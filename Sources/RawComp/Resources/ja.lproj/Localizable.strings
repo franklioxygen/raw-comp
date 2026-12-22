@@ -277,6 +277,7 @@
 "welcome.recent" = "最近のセッション";
 "menu.open_images" = "画像を開く…";
 "menu.open_session" = "セッションを開く…";
+"menu.open_samples" = "サンプル画像を開く";
 "menu.save_session" = "セッションを保存…";
 "menu.open_recent" = "最近使った項目を開く";
 "menu.export" = "比較を書き出す…";

@@ -22,6 +22,10 @@ struct WorkspaceCommands: Commands {
                 RecentSessionItems(store: store)
             }
             .disabled(store.recentSessions.isEmpty)
+
+            Button(L10n.string("menu.open_samples")) {
+                store.openSampleImages()
+            }
         }
 
         CommandGroup(after: .saveItem) {

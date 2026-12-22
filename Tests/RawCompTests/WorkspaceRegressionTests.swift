@@ -222,6 +222,31 @@ private func temporaryImage(_ name: String, _ rgb: RGB) throws -> URL {
         #expect(store.panes[1].loadedImage?.url.lastPathComponent == "two.png")
     }
 
+    @Test func openingTheSamplesComparesTwoAlignedImages() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "samples-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = WorkspaceStore()
+        store.layout = .six
+        store.openSampleImages(installingIn: directory)
+        await waitUntil { store.panes[0].loadedImage != nil && store.panes[1].loadedImage != nil }
+
+        #expect(store.layout == .two)
+        let images = try store.panes.prefix(2).map { try #require($0.loadedImage) }
+        #expect(images.map(\.url.lastPathComponent) == SampleImages.fileNames)
+        #expect(images[0].cgImage.width == images[1].cgImage.width)
+        #expect(images[0].cgImage.height == images[1].cgImage.height)
+    }
+
+    @Test func installingTheSamplesAgainRepairsADamagedCopy() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "samples-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let copy = try #require(try SampleImages.install(in: directory).first)
+        let original = try Data(contentsOf: copy)
+        try Data("damaged".utf8).write(to: copy)
+        _ = try SampleImages.install(in: directory)
+        #expect(try Data(contentsOf: copy) == original)
+    }
+
     @Test func droppingMoreFilesThanPanesGrowsTheLayout() async throws {
         let store = await emptyStore()
         let urls = try (1...3).map { try temporaryImage("many\($0)", RGB(10 * $0, 10, 10)) }
