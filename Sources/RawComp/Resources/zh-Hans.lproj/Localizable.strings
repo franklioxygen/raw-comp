@@ -277,6 +277,7 @@
 "welcome.recent" = "最近的会话";
 "menu.open_images" = "打开图片…";
 "menu.open_session" = "打开会话…";
+"menu.open_samples" = "打开示例图片";
 "menu.save_session" = "存储会话…";
 "menu.open_recent" = "打开最近使用";
 "menu.export" = "导出比较结果…";

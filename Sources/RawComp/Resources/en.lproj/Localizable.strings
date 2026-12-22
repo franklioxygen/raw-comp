@@ -296,6 +296,7 @@
 "welcome.recent" = "Recent Sessions";
 "menu.open_images" = "Open Images…";
 "menu.open_session" = "Open Session…";
+"menu.open_samples" = "Open Sample Images";
 "menu.save_session" = "Save Session…";
 "menu.open_recent" = "Open Recent";
 "menu.export" = "Export Comparison…";

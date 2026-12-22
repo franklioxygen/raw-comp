@@ -230,6 +230,17 @@ final class WorkspaceStore {
         }
     }
 
+    func openSampleImages(installingIn directory: URL = SampleImages.defaultDirectory) {
+        do {
+            let urls = try SampleImages.install(in: directory)
+            // Wipe, blink and difference need exactly two panes.
+            layout = .two
+            importImages(urls: urls)
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
     func importImages(urls: [URL], replacing paneID: UUID? = nil) {
         let normalizedURLs = urls.filter { !$0.pathExtension.isEmpty && !$0.hasDirectoryPath }
         guard !normalizedURLs.isEmpty else {

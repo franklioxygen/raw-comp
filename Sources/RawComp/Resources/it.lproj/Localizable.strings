@@ -277,6 +277,7 @@
 "welcome.recent" = "Sessioni recenti";
 "menu.open_images" = "Apri immagini…";
 "menu.open_session" = "Apri sessione…";
+"menu.open_samples" = "Apri immagini di esempio";
 "menu.save_session" = "Salva sessione…";
 "menu.open_recent" = "Apri recenti";
 "menu.export" = "Esporta confronto…";
