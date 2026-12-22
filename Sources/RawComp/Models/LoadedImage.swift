@@ -28,7 +28,7 @@ struct ImageMetadata: Sendable {
     let exifFields: [ImageMetadataField]
 
     var dimensionsText: String {
-        "\(pixelWidth) x \(pixelHeight)"
+        "\(pixelWidth) × \(pixelHeight)"
     }
 
     var fileSizeText: String {

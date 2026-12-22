@@ -192,7 +192,7 @@ import Testing
         paneTitle: "Pane 2"
     )
 
-    #expect(lines == ["Pane 2", "6000 x 4000", "Standard"])
+    #expect(lines == ["Pane 2", "6000 × 4000", "Standard"])
 }
 
 @Test func paneOpticsByPathEncodesForSessions() async throws {

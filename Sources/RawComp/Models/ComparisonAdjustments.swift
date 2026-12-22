@@ -410,6 +410,28 @@ struct ComparisonAdjustments: Equatable, Sendable {
         }
     }
 
+    /// Neutral apart from the compare mode, which is a view setting.
+    var imageAdjustmentsAreNeutral: Bool {
+        AdjustmentSectionID.allCases.allSatisfy { section in
+            section == .compareMode || !sectionDiffers(section, from: .neutral)
+        }
+    }
+
+    func sectionDiffers(_ section: AdjustmentSectionID, from other: ComparisonAdjustments) -> Bool {
+        switch section {
+        case .histogram, .metadata: false
+        case .light: light != other.light
+        case .toneCurve: toneCurve != other.toneCurve
+        case .color: color != other.color
+        case .blackAndWhite: blackAndWhite != other.blackAndWhite
+        case .presence: presence != other.presence
+        case .noise: noise != other.noise
+        case .optics: optics != other.optics
+        case .geometry: geometry != other.geometry
+        case .compareMode: compareMode != other.compareMode
+        }
+    }
+
     mutating func resetSection(_ section: AdjustmentSectionID) {
         switch section {
         case .histogram, .metadata:

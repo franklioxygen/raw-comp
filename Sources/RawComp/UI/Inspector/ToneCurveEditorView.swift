@@ -3,8 +3,9 @@ import SwiftUI
 struct ToneCurveEditorView: View {
     @Binding var points: ToneCurvePoints
     let showsCustomBadge: Bool
+    let color: Color
 
-    private let handleRadius: CGFloat = 5
+    private let handleRadius: CGFloat = 6
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -12,7 +13,17 @@ struct ToneCurveEditorView: View {
                 let size = geometry.size
                 ZStack {
                     RoundedRectangle(cornerRadius: 4)
-                        .fill(Color.black.opacity(0.06))
+                        .fill(Color.primary.opacity(0.05))
+
+                    Path { path in
+                        for fraction in [0.25, 0.5, 0.75] {
+                            path.move(to: CGPoint(x: size.width * fraction, y: 0))
+                            path.addLine(to: CGPoint(x: size.width * fraction, y: size.height))
+                            path.move(to: CGPoint(x: 0, y: size.height * fraction))
+                            path.addLine(to: CGPoint(x: size.width, y: size.height * fraction))
+                        }
+                    }
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
 
                     Path { path in
                         path.move(to: CGPoint(x: 0, y: size.height))
@@ -36,14 +47,14 @@ struct ToneCurveEditorView: View {
                             }
                         }
                     }
-                    .stroke(Color.accentColor, lineWidth: 1.5)
+                    .stroke(color, lineWidth: 2)
 
                     curveHandle(index: 1, point: points.point1, size: size)
                     curveHandle(index: 2, point: points.point2, size: size)
                     curveHandle(index: 3, point: points.point3, size: size)
                 }
             }
-            .frame(height: 88)
+            .frame(height: 180)
 
             if showsCustomBadge {
                 Text(L10n.string("tone_curve.custom_active"))
@@ -61,8 +72,12 @@ struct ToneCurveEditorView: View {
         )
 
         Circle()
-            .fill(Color.accentColor)
+            .fill(color)
+            .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.3), radius: 1)
             .frame(width: handleRadius * 2, height: handleRadius * 2)
+            .padding(8)
+            .contentShape(Circle())
             .position(location)
             .gesture(
                 DragGesture(minimumDistance: 0)

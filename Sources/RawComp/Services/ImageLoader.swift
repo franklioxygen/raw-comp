@@ -199,7 +199,6 @@ enum ExifMetadataFormatter {
 enum ImageLoadError: LocalizedError {
     case unreadable(URL)
     case noDecoder(URL)
-    case quickLookFailed(URL)
 
     var errorDescription: String? {
         switch self {
@@ -207,8 +206,6 @@ enum ImageLoadError: LocalizedError {
             L10n.string("error.unreadable_file", url.lastPathComponent)
         case let .noDecoder(url):
             L10n.string("error.no_decoder", url.lastPathComponent)
-        case let .quickLookFailed(url):
-            L10n.string("error.quicklook_failed", url.lastPathComponent)
         }
     }
 }
