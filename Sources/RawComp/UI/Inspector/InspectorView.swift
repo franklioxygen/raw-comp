@@ -2,182 +2,156 @@ import AppKit
 import SwiftUI
 
 struct InspectorView: View {
+    private enum Tab: Hashable {
+        case adjust
+        case info
+    }
+
     var store: WorkspaceStore
+    @State private var tab = Tab.adjust
     @State private var presetName = ""
+    @State private var isNamingPreset = false
     @State private var showsColorMixer = false
+    @State private var mixerComponent = MixerComponent.hue
     @State private var toneCurveChannel: ToneCurveChannel = .master
 
+    private static let adjustmentSections: [AdjustmentSectionID] = [
+        .light, .toneCurve, .color, .blackAndWhite, .presence, .noise, .optics, .geometry,
+    ]
+
     var body: some View {
-        let pane = store.activePane
-        let metadata = pane?.loadedImage?.metadata
+        VStack(spacing: 0) {
+            HistogramPanel(store: store)
 
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                inspectorHeader
-                presetControls
-
-                ForEach(visibleSections, id: \.self) { section in
-                    sectionView(section, pane: pane, metadata: metadata)
-                }
+            Picker(L10n.string("inspector.title"), selection: $tab) {
+                L10n.text("inspector.tab.adjust").tag(Tab.adjust)
+                L10n.text("inspector.tab.info").tag(Tab.info)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(14)
-        .background(Color(nsColor: .underPageBackgroundColor))
-    }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 12)
+            .padding(.bottom, 10)
 
-    private var visibleSections: [AdjustmentSectionID] {
-        [
-            .histogram,
-            .light,
-            .toneCurve,
-            .color,
-            .blackAndWhite,
-            .presence,
-            .noise,
-            .optics,
-            .geometry,
-            .compareMode,
-            .metadata
-        ]
-    }
+            Divider()
 
-    private var inspectorHeader: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    L10n.text("adjustments.title")
-                        .font(.title3.weight(.semibold))
-                    Text(store.adjustments.statusText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-            }
-
-            HStack(spacing: 12) {
-                Toggle(isOn: bypassBinding) {
-                    L10n.text("adjustments.bypass")
-                        .font(.caption.weight(.medium))
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .help(L10n.string("adjustments.bypass_hold_hint"))
-
-                Spacer()
-
-                Button(L10n.string("common.reset")) {
-                    if NSEvent.modifierFlags.contains(.option) {
-                        store.resetAllAdjustmentsIncludingInspector()
-                    } else {
-                        store.resetAllAdjustments()
+            switch tab {
+            case .adjust:
+                adjustHeader
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Self.adjustmentSections, id: \.self) { section in
+                            sectionView(section)
+                        }
                     }
                 }
-                .disabled(store.adjustments.isNeutral && !store.adjustments.inspector.bypassAllAdjustments)
-                .help(L10n.string("adjustments.reset_option_hint"))
+            case .info:
+                ScrollView {
+                    ImageInfoView(store: store)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
-        .padding(.bottom, 4)
+        .alert(L10n.string("presets.save"), isPresented: $isNamingPreset) {
+            TextField(L10n.string("presets.name_placeholder"), text: $presetName)
+            Button(L10n.string("common.cancel"), role: .cancel) {}
+            Button(L10n.string("common.save")) {
+                store.saveCurrentAdjustmentsAsPreset(named: presetName)
+            }
+        }
     }
 
-    private var presetControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Button(L10n.string("presets.copy")) {
-                    store.copyAdjustmentsToPasteboard()
-                }
-                Button(L10n.string("presets.paste")) {
-                    store.pasteAdjustmentsFromPasteboard()
-                }
-                Button(L10n.string("presets.default")) {
-                    store.loadDefaultAdjustmentPreset()
-                }
+    // MARK: - Header
+
+    private var adjustHeader: some View {
+        HStack(spacing: 4) {
+            Button {
+                store.setBypassAllAdjustments(!store.adjustments.inspector.bypassAllAdjustments)
+            } label: {
+                Label(L10n.string("adjustments.show_original"), systemImage: "eye")
             }
-            .controlSize(.small)
+            .buttonStyle(BarButtonStyle(isSelected: store.adjustments.inspector.bypassAllAdjustments))
+            .accessibilityAddTraits(store.adjustments.inspector.bypassAllAdjustments ? .isSelected : [])
+            .help(L10n.string("adjustments.bypass_hold_hint"))
 
-            HStack(spacing: 6) {
-                TextField(L10n.string("presets.name_placeholder"), text: $presetName)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.caption)
+            Spacer(minLength: 0)
 
-                Button(L10n.string("presets.save")) {
-                    store.saveCurrentAdjustmentsAsPreset(named: presetName)
-                    presetName = ""
+            presetsMenu
+
+            Button {
+                if NSEvent.modifierFlags.contains(.option) {
+                    store.resetAllAdjustmentsIncludingInspector()
+                } else {
+                    store.resetAllAdjustments()
                 }
-                .disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
             }
+            .buttonStyle(BarButtonStyle())
+            .disabled(store.adjustments.imageAdjustmentsAreNeutral)
+            .help(L10n.string("adjustments.reset_all") + "\n" + L10n.string("adjustments.reset_option_hint"))
+            .accessibilityLabel(L10n.string("adjustments.reset_all"))
+        }
+        .font(.callout)
+        .padding(.horizontal, 8)
+        .frame(height: InterfaceStyle.barHeight)
+    }
 
+    private var presetsMenu: some View {
+        Menu {
             if !store.savedPresets.isEmpty {
-                Menu(L10n.string("presets.load_label")) {
+                ForEach(store.savedPresets) { preset in
+                    Button(preset.name) {
+                        store.loadPreset(preset)
+                    }
+                }
+                Divider()
+            }
+            Button(L10n.string("presets.save_as")) {
+                presetName = ""
+                isNamingPreset = true
+            }
+            if !store.savedPresets.isEmpty {
+                Menu(L10n.string("presets.delete_menu")) {
                     ForEach(store.savedPresets) { preset in
-                        Button(preset.name) {
-                            store.loadPreset(preset)
-                        }
-                        Button(L10n.string("presets.delete", preset.name), role: .destructive) {
+                        Button(preset.name, role: .destructive) {
                             store.deletePreset(preset)
                         }
                     }
                 }
-                .font(.caption)
             }
+            Divider()
+            Button(L10n.string("presets.copy_all"), action: store.copyAdjustmentsToPasteboard)
+            Button(L10n.string("presets.paste_all"), action: store.pasteAdjustmentsFromPasteboard)
+        } label: {
+            L10n.text("presets.menu")
         }
-        .padding(.bottom, 6)
+        .menuStyle(.borderlessButton)
+        .fixedSize()
     }
 
-    @ViewBuilder
-    private func sectionView(
-        _ section: AdjustmentSectionID,
-        pane: ImagePaneState?,
-        metadata: ImageMetadata?
-    ) -> some View {
-        let presentation = store.adjustments.inspector
-        let isExpanded = presentation.expandedSections.contains(section)
-        let isEnabled = section == .histogram || section == .metadata
-            || presentation.enabledSections.contains(section)
-        let isActive = store.adjustments.sectionIsActive(section)
+    // MARK: - Sections
 
-        AdjustmentAccordionSection(
+    private func sectionView(_ section: AdjustmentSectionID) -> some View {
+        let presentation = store.adjustments.inspector
+
+        return AdjustmentAccordionSection(
             section: section,
-            isExpanded: isExpanded,
-            isEnabled: isEnabled,
-            showsEnableToggle: section.isAdjustmentSection,
-            isActive: isActive,
+            isExpanded: presentation.expandedSections.contains(section),
+            isEnabled: presentation.enabledSections.contains(section),
+            isActive: store.adjustments.sectionDiffers(section, from: .neutral),
             onToggleExpanded: {
-                let optionKey = NSEvent.modifierFlags.contains(.option)
-                store.toggleSectionExpanded(section, optionKey: optionKey)
+                store.toggleSectionExpanded(section, optionKey: NSEvent.modifierFlags.contains(.option))
             },
             onToggleEnabled: { store.toggleSectionEnabled(section) },
             onReset: {
-                let optionKey = NSEvent.modifierFlags.contains(.option)
-                store.resetSection(section, optionKey: optionKey)
+                store.resetSection(section, optionKey: NSEvent.modifierFlags.contains(.option))
             },
-            onCopySection: section.isAdjustmentSection ? { store.copySectionAdjustments(section) } : nil,
-            onPasteSection: section.isAdjustmentSection ? { store.pasteSectionAdjustments() } : nil
+            onCopySection: { store.copySectionAdjustments(section) },
+            onPasteSection: { store.pasteSectionAdjustments() }
         ) {
             switch section {
-            case .histogram:
-                HistogramSectionView(
-                    histogram: store.activeHistogram,
-                    readout: store.activePixelReadout,
-                    referenceReadout: store.showsTwoPaneDeltaReadout ? store.referencePixelReadout : nil,
-                    referenceLabel: store.histogramReferenceLabel,
-                    profileName: metadata?.profileName,
-                    sampleSize: presentation.pixelSampleSize,
-                    displayMode: presentation.histogramDisplayMode,
-                    deltaE: store.showsTwoPaneDeltaReadout ? store.activePixelDeltaE : nil,
-                    emphasizeClipping: store.emphasizesClippingIndicators,
-                    onSampleSizeChange: { size in
-                        Task { @MainActor in
-                            store.setPixelSampleSize(size)
-                        }
-                    },
-                    onDisplayModeChange: { mode in
-                        Task { @MainActor in
-                            store.setHistogramDisplayMode(mode)
-                        }
-                    }
-                )
             case .light:
                 lightSectionContent
             case .toneCurve:
@@ -191,13 +165,11 @@ struct InspectorView: View {
             case .noise:
                 noiseSectionContent
             case .optics:
-                opticsSectionContent(pane: pane)
+                opticsSectionContent(pane: store.activePane)
             case .geometry:
                 geometrySectionContent
-            case .compareMode:
-                compareModeSectionContent
-            case .metadata:
-                metadataSectionContent(metadata: metadata, pane: pane)
+            case .histogram, .compareMode, .metadata:
+                EmptyView()
             }
         }
     }
@@ -208,7 +180,6 @@ struct InspectorView: View {
                 store.autoLightToneFromActivePane()
             }
             .controlSize(.small)
-            .buttonStyle(.borderless)
             .disabled(store.activePane?.loadedImage == nil)
 
             slider(\.light.exposureEV, titleKey: "adjustments.exposure", range: -4...4, step: 0.05) {
@@ -254,11 +225,11 @@ struct InspectorView: View {
                 }
             }
             .pickerStyle(.menu)
-            .font(.caption)
 
             ToneCurveEditorView(
                 points: toneCurvePointsBinding,
-                showsCustomBadge: store.adjustments.toneCurve.usesCustomCurve(for: toneCurveChannel)
+                showsCustomBadge: store.adjustments.toneCurve.usesCustomCurve(for: toneCurveChannel),
+                color: toneCurveColor
             )
 
             HStack(spacing: 6) {
@@ -288,82 +259,62 @@ struct InspectorView: View {
                 .disabled(store.activePane?.loadedImage == nil)
             }
 
-            slider(\.color.temperature, titleKey: "adjustments.temperature", range: -100...100, step: 1) {
+            slider(\.color.temperature, titleKey: "adjustments.temperature", range: -100...100, step: 1, trackColors: [.orange, Color(white: 0.75), .blue]) {
                 String(format: "%.0f", $0)
             }
-            slider(\.color.tint, titleKey: "adjustments.tint", range: -100...100, step: 1) {
+            slider(\.color.tint, titleKey: "adjustments.tint", range: -100...100, step: 1, trackColors: [.pink, Color(white: 0.75), .green]) {
                 String(format: "%.0f", $0)
             }
             slider(\.color.vibrance, titleKey: "adjustments.vibrance", range: -100...100, step: 1) {
                 String(format: "%.0f", $0)
             }
-            slider(\.color.saturationPercent, titleKey: "adjustments.saturation", range: 0...200, step: 1) {
+            slider(\.color.saturationPercent, titleKey: "adjustments.saturation", range: 0...200, step: 1, trackColors: [Color(white: 0.6), .red]) {
                 String(format: "%.0f%%", $0)
             }
-            slider(\.color.hueShiftDegrees, titleKey: "adjustments.hue_shift", range: -180...180, step: 1) {
+            slider(\.color.hueShiftDegrees, titleKey: "adjustments.hue_shift", range: -180...180, step: 1, trackColors: Self.hueColors) {
                 String(format: "%.0f°", $0)
             }
 
             DisclosureGroup(isExpanded: $showsColorMixer) {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Spacer()
-                        Button(L10n.string("color_mixer.reset")) {
-                            store.mutateAdjustments { $0.resetColorMixer() }
+                    Picker(L10n.string("color_mixer.title"), selection: $mixerComponent) {
+                        ForEach(MixerComponent.allCases, id: \.self) { component in
+                            L10n.text(component.titleKey).tag(component)
                         }
-                        .controlSize(.small)
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
 
                     ForEach(ColorBandID.allCases, id: \.self) { band in
-                        colorBandMixerControls(band)
+                        AdjustmentSliderRow(
+                            title: L10n.string(band.titleKey),
+                            value: colorMixerBinding(band: band, keyPath: mixerComponent.keyPath),
+                            range: -100...100,
+                            step: 1,
+                            neutral: 0,
+                            swatch: band.swatch,
+                            valueFormatter: { String(format: "%.0f", $0) },
+                            onDragActiveChanged: { store.setAdjustmentDragActive($0) }
+                        )
                     }
+
+                    Button(L10n.string("color_mixer.reset")) {
+                        store.mutateAdjustments { $0.resetColorMixer() }
+                    }
+                    .controlSize(.small)
+                    .disabled(store.adjustments.color.mixer.isNeutral)
                 }
-                .padding(.top, 4)
+                .padding(.top, 6)
             } label: {
                 L10n.text("color_mixer.title")
-                    .font(.caption.weight(.semibold))
+                    .font(.callout.weight(.medium))
             }
         }
         .disabled(store.adjustments.blackAndWhite.monochromeCompare)
     }
 
-    private func colorBandMixerControls(_ band: ColorBandID) -> some View {
-        let hueBinding = colorMixerBinding(band: band, keyPath: \.hue)
-        let satBinding = colorMixerBinding(band: band, keyPath: \.saturation)
-        let lumBinding = colorMixerBinding(band: band, keyPath: \.luminance)
-
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(L10n.string(band.titleKey))
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-            AdjustmentSliderRow(
-                title: L10n.string("color_mixer.hue"),
-                value: hueBinding,
-                range: -100...100,
-                step: 1,
-                valueFormatter: { String(format: "%.0f", $0) },
-                onLabelDoubleClick: { hueBinding.wrappedValue = 0 },
-                onDragActiveChanged: { store.setAdjustmentDragActive($0) }
-            )
-            AdjustmentSliderRow(
-                title: L10n.string("color_mixer.saturation"),
-                value: satBinding,
-                range: -100...100,
-                step: 1,
-                valueFormatter: { String(format: "%.0f", $0) },
-                onLabelDoubleClick: { satBinding.wrappedValue = 0 },
-                onDragActiveChanged: { store.setAdjustmentDragActive($0) }
-            )
-            AdjustmentSliderRow(
-                title: L10n.string("color_mixer.luminance"),
-                value: lumBinding,
-                range: -100...100,
-                step: 1,
-                valueFormatter: { String(format: "%.0f", $0) },
-                onLabelDoubleClick: { lumBinding.wrappedValue = 0 },
-                onDragActiveChanged: { store.setAdjustmentDragActive($0) }
-            )
-        }
+    private static let hueColors: [Color] = stride(from: -180.0, through: 180, by: 30).map { degrees in
+        Color(hue: (degrees + 360).truncatingRemainder(dividingBy: 360) / 360, saturation: 0.75, brightness: 0.9)
     }
 
     private func colorMixerBinding(
@@ -412,10 +363,9 @@ struct InspectorView: View {
                         value: bwLuminanceBinding(band),
                         range: 0...200,
                         step: 1,
+                        neutral: 100,
+                        swatch: band.swatch,
                         valueFormatter: { String(format: "%.0f", $0) },
-                        onLabelDoubleClick: {
-                            store.mutateAdjustments { $0.blackAndWhite.setLuminance(100, for: band) }
-                        },
                         onDragActiveChanged: { store.setAdjustmentDragActive($0) }
                     )
                 }
@@ -479,7 +429,7 @@ struct InspectorView: View {
         return VStack(alignment: .leading, spacing: 8) {
             if !hasLens {
                 L10n.text("optics.no_lens_profile")
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -491,7 +441,7 @@ struct InspectorView: View {
 
             if hasLens {
                 L10n.text("optics.lens_profile_estimate")
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -515,7 +465,7 @@ struct InspectorView: View {
             )
 
             L10n.text(store.hasLensMetadata(for: pane) ? "optics.flat_field_raw" : "optics.flat_field_standard")
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
@@ -596,54 +546,10 @@ struct InspectorView: View {
         }
     }
 
-    private var compareModeSectionContent: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Picker(L10n.string("compare.mode.label"), selection: compareModeBinding) {
-                ForEach(CompareMode.cases(for: store.layout), id: \.self) { mode in
-                    L10n.text(mode.titleKey).tag(mode)
-                }
-            }
-            .pickerStyle(.menu)
-            .disabled(store.adjustments.blackAndWhite.monochromeCompare)
-
-            if store.layout == .two, store.adjustments.compareMode.mode.requiresTwoPanes {
-                Picker(L10n.string("compare.reference.label"), selection: referencePaneBinding) {
-                    ForEach(CompareReferencePane.allCases, id: \.self) { pane in
-                        L10n.text(pane.titleKey).tag(pane)
-                    }
-                }
-                .pickerStyle(.menu)
-                .font(.caption)
-            }
-
-            if store.adjustments.compareMode.mode == .blink {
-                slider(\.compareMode.blinkIntervalSeconds, titleKey: "compare.blink_interval", range: 0.25...2.0, step: 0.05) {
-                    String(format: "%.2fs", $0)
-                }
-            }
-
-            if store.adjustments.compareMode.mode == .wipe {
-                L10n.text("compare.wipe_drag_hint")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-
-                slider(\.compareMode.wipePosition, titleKey: "compare.wipe_position", range: 0...1, step: 0.01) {
-                    String(format: "%.0f%%", $0 * 100)
-                }
-            }
-
-            if usesAnalysisGain(store.adjustments.compareMode.mode) {
-                slider(\.compareMode.analysisGain, titleKey: "compare.analysis_gain", range: 0.5...2.0, step: 0.05) {
-                    String(format: "%.2f", $0)
-                }
-            }
-        }
-    }
-
     private var zoomHint: some View {
         HStack(spacing: 6) {
             L10n.text("adjustments.zoom_hint")
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -655,111 +561,12 @@ struct InspectorView: View {
         }
     }
 
-    private func metadataSectionContent(metadata: ImageMetadata?, pane: ImagePaneState?) -> some View {
-        Group {
-            if let metadata {
-                VStack(alignment: .leading, spacing: 5) {
-                    inspectorRow(L10n.string("inspector.file"), metadata.fileName)
-                    if let path = pane?.loadedImage?.url.path {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(L10n.string("inspector.path"))
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 78, alignment: .leading)
-
-                            Text(path)
-                                .font(.caption)
-                                .lineLimit(2)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Button(L10n.string("inspector.copy_path")) {
-                                store.copyActivePanePathToPasteboard()
-                            }
-                            .controlSize(.small)
-                            .buttonStyle(.borderless)
-                        }
-                    }
-                    inspectorRow(L10n.string("inspector.type"), metadata.fileType)
-                    inspectorRow(L10n.string("inspector.size"), metadata.dimensionsText)
-                    inspectorRow(L10n.string("inspector.disk"), metadata.fileSizeText)
-                    inspectorRow(L10n.string("inspector.color"), metadata.colorModel ?? L10n.string("common.unknown"))
-                    inspectorRow(L10n.string("inspector.profile"), metadata.profileName ?? L10n.string("common.unknown"))
-                    inspectorRow(
-                        L10n.string("inspector.pipeline"),
-                        metadata.usesRawPipeline
-                            ? L10n.string("inspector.pipeline.raw_preview")
-                            : L10n.string("inspector.pipeline.standard")
-                    )
-                    inspectorRow(L10n.string("inspector.zoom"), zoomText(for: pane?.viewport))
-                    inspectorRow(L10n.string("inspector.rotation"), rotationText(for: pane?.viewport))
-                    inspectorRow(
-                        L10n.string("inspector.geometry_rotate"),
-                        String(format: "%.1f°", store.adjustments.geometry.fineRotateDegrees)
-                    )
-                    inspectorRow(
-                        L10n.string("inspector.compare_mode"),
-                        L10n.string(store.adjustments.compareMode.mode.titleKey)
-                    )
-                    if store.adjustments.geometry.flipHorizontal || store.adjustments.geometry.flipVertical {
-                        inspectorRow(
-                            L10n.string("inspector.geometry_flip"),
-                            geometryFlipSummary()
-                        )
-                    }
-                    if store.adjustments.geometry.cropRectNormalized != GeometryAdjustments.defaultCropRect {
-                        let crop = store.adjustments.geometry.cropRectNormalized
-                        inspectorRow(
-                            L10n.string("inspector.crop_rect"),
-                            String(
-                                format: "%.0f%% × %.0f%%",
-                                crop.width * 100,
-                                crop.height * 100
-                            )
-                        )
-                    }
-                }
-
-                if !metadata.exifFields.isEmpty {
-                    Divider()
-                    L10n.text("inspector.exif")
-                        .font(.caption.weight(.semibold))
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(metadata.exifFields) { field in
-                            inspectorRow(L10n.string(field.labelKey), field.value)
-                        }
-                    }
-                }
-            } else {
-                L10n.text("inspector.empty")
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private func inspectorRow(_ title: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 78, alignment: .leading)
-                .lineLimit(1)
-
-            Text(value)
-                .font(.caption)
-                .lineLimit(2)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
     private func slider(
         _ keyPath: WritableKeyPath<ComparisonAdjustments, Double>,
         titleKey: String,
         range: ClosedRange<Double>,
         step: Double,
+        trackColors: [Color] = [],
         valueFormatter: @escaping (Double) -> String
     ) -> some View {
         AdjustmentSliderRow(
@@ -767,10 +574,9 @@ struct InspectorView: View {
             value: binding(keyPath),
             range: range,
             step: step,
+            neutral: ComparisonAdjustments.neutral[keyPath: keyPath],
+            trackColors: trackColors,
             valueFormatter: valueFormatter,
-            onLabelDoubleClick: {
-                store.resetControl(keyPath)
-            },
             onDragActiveChanged: { active in
                 store.setAdjustmentDragActive(active)
             }
@@ -782,6 +588,7 @@ struct InspectorView: View {
         titleKey: String,
         range: ClosedRange<Double>,
         step: Double,
+        trackColors: [Color] = [],
         valueFormatter: @escaping (Double) -> String
     ) -> some View {
         AdjustmentSliderRow(
@@ -789,10 +596,9 @@ struct InspectorView: View {
             value: binding(keyPath),
             range: range,
             step: step,
+            neutral: ComparisonAdjustments.neutral[keyPath: keyPath],
+            trackColors: trackColors,
             valueFormatter: valueFormatter,
-            onLabelDoubleClick: {
-                store.resetControl(keyPath)
-            },
             onDragActiveChanged: { active in
                 store.setAdjustmentDragActive(active)
                 store.setLightClippingPreviewActive(active)
@@ -814,29 +620,6 @@ struct InspectorView: View {
         )
     }
 
-    private var bypassBinding: Binding<Bool> {
-        Binding(
-            get: { store.adjustments.inspector.bypassAllAdjustments },
-            set: { store.setBypassAllAdjustments($0) }
-        )
-    }
-
-    private var compareModeBinding: Binding<CompareMode> {
-        Binding(
-            get: { store.adjustments.compareMode.mode },
-            set: { store.setCompareMode($0) }
-        )
-    }
-
-    private var referencePaneBinding: Binding<CompareReferencePane> {
-        Binding(
-            get: { store.adjustments.compareMode.referencePane },
-            set: { pane in
-                store.mutateAdjustments { $0.compareMode.referencePane = pane }
-            }
-        )
-    }
-
     private var toneCurveBinding: Binding<ToneCurvePreset> {
         Binding(
             get: { store.adjustments.toneCurve.preset(for: toneCurveChannel) },
@@ -851,44 +634,36 @@ struct InspectorView: View {
         )
     }
 
-    private func zoomText(for viewport: ViewportState?) -> String {
-        guard let viewport else {
-            return L10n.string("common.not_available")
-        }
-
-        return L10n.string("format.percent", Int(viewport.zoomScale * 100))
-    }
-
-    private func usesAnalysisGain(_ mode: CompareMode) -> Bool {
-        switch mode {
-        case .falseColor, .edgeMap, .noiseEmphasis, .absoluteDifference, .deltaE:
-            true
-        default:
-            false
+    private var toneCurveColor: Color {
+        switch toneCurveChannel {
+        case .master: .accentColor
+        case .red: .red
+        case .green: .green
+        case .blue: .blue
         }
     }
+}
 
-    private func geometryFlipSummary() -> String {
-        let horizontal = store.adjustments.geometry.flipHorizontal
-        let vertical = store.adjustments.geometry.flipVertical
-        switch (horizontal, vertical) {
-        case (true, true):
-            return L10n.string("inspector.geometry_flip.both")
-        case (true, false):
-            return L10n.string("inspector.geometry_flip.horizontal")
-        case (false, true):
-            return L10n.string("inspector.geometry_flip.vertical")
-        default:
-            return L10n.string("common.not_available")
-        }
+private enum MixerComponent: String, CaseIterable {
+    case hue
+    case saturation
+    case luminance
+
+    var titleKey: String {
+        "color_mixer.\(rawValue)"
     }
 
-    private func rotationText(for viewport: ViewportState?) -> String {
-        guard let viewport else {
-            return L10n.string("common.not_available")
+    var keyPath: WritableKeyPath<ColorBandMixer, Double> {
+        switch self {
+        case .hue: \.hue
+        case .saturation: \.saturation
+        case .luminance: \.luminance
         }
+    }
+}
 
-        let degrees = viewport.rotationQuarterTurns * 90
-        return L10n.string("format.degrees", degrees)
+private extension ColorBandID {
+    var swatch: Color {
+        Color(hue: centerHueDegrees / 360, saturation: 0.8, brightness: 0.92)
     }
 }

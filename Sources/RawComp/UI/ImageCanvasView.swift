@@ -11,10 +11,13 @@ struct ImageCanvasView: NSViewRepresentable {
     let cropRectNormalized: CGRect
     let allowsCropEditing: Bool
     let locksCropAspect: Bool
+    /// Where the wipe divider sits, as a fraction of the image width; nil outside wipe mode.
+    var wipePosition: Double?
     let onViewportChange: (ViewportState) -> Void
     let onDisplayedRegionChange: (_ scale: CGFloat, _ visibleRect: CGRect) -> Void
     let onSelect: () -> Void
     var onCropRectChange: ((CGRect) -> Void)?
+    var onWipePositionChange: ((Double) -> Void)?
     var onImageCursorMove: ((CGPoint) -> Void)?
 
     func makeCoordinator() -> Coordinator {
@@ -27,6 +30,8 @@ struct ImageCanvasView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
+        scrollView.contentView = CenteringClipView()
+        scrollView.automaticallyAdjustsContentInsets = false
         scrollView.drawsBackground = false
         scrollView.allowsMagnification = true
         scrollView.minMagnification = 0.05
@@ -56,6 +61,10 @@ struct ImageCanvasView: NSViewRepresentable {
         context.coordinator.onDisplayedRegionChange = onDisplayedRegionChange
         context.coordinator.onSelect = onSelect
         context.coordinator.onImageCursorMove = onImageCursorMove
+        if let documentView = scrollView.documentView as? ImageDocumentView {
+            documentView.wipePosition = wipePosition
+            documentView.onWipePositionChange = onWipePositionChange
+        }
         context.coordinator.update(
             scrollView: scrollView,
             loadedImage: loadedImage,
@@ -267,11 +276,15 @@ struct ImageCanvasView: NSViewRepresentable {
             }
 
             documentView.displayScale = clampedScale
-            let visibleRect = scrollView.documentVisibleRect
-            let targetOrigin = CGPoint(
-                x: clamp(desiredCenter.x - (visibleRect.width / 2), lower: 0, upper: max(documentSize.width - visibleRect.width, 0)),
-                y: clamp(desiredCenter.y - (visibleRect.height / 2), lower: 0, upper: max(documentSize.height - visibleRect.height, 0))
-            )
+            let clipView = scrollView.contentView
+            let targetOrigin = clipView.constrainBoundsRect(
+                CGRect(
+                    x: desiredCenter.x - (clipView.bounds.width / 2),
+                    y: desiredCenter.y - (clipView.bounds.height / 2),
+                    width: clipView.bounds.width,
+                    height: clipView.bounds.height
+                )
+            ).origin
 
             if pointsDiffer(scrollView.contentView.bounds.origin, targetOrigin, tolerance: 0.5) {
                 scrollView.contentView.scroll(to: targetOrigin)
@@ -322,6 +335,10 @@ struct ImageCanvasView: NSViewRepresentable {
         }
 
         private func reportViewportChange() {
+            if documentView?.wipePosition != nil {
+                // The divider's handle stays in the middle of the visible part.
+                documentView?.needsDisplay = true
+            }
             guard
                 !isApplyingState,
                 let scrollView,
@@ -369,13 +386,27 @@ struct ImageCanvasView: NSViewRepresentable {
             return min(availableSize.width / documentSize.width, availableSize.height / documentSize.height)
         }
 
-        private func clamp(_ value: CGFloat, lower: CGFloat, upper: CGFloat) -> CGFloat {
-            min(max(value, lower), upper)
-        }
-
         private func pointsDiffer(_ lhs: CGPoint, _ rhs: CGPoint, tolerance: CGFloat) -> Bool {
             abs(lhs.x - rhs.x) > tolerance || abs(lhs.y - rhs.y) > tolerance
         }
+    }
+}
+
+/// Keeps an image that is smaller than the pane in its middle instead of in the top left corner.
+private final class CenteringClipView: NSClipView {
+    override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
+        var rect = super.constrainBoundsRect(proposedBounds)
+        guard let documentFrame = documentView?.frame else {
+            return rect
+        }
+
+        if rect.width > documentFrame.width {
+            rect.origin.x = documentFrame.midX - (rect.width / 2)
+        }
+        if rect.height > documentFrame.height {
+            rect.origin.y = documentFrame.midY - (rect.height / 2)
+        }
+        return rect
     }
 }
 
@@ -393,13 +424,17 @@ fileprivate final class ImageDocumentView: NSView {
     var onCropRectChange: ((CGRect) -> Void)?
     var displayScale: CGFloat = 1
     var onImageCursorMove: ((CGPoint) -> Void)?
+    var wipePosition: Double?
+    var onWipePositionChange: ((Double) -> Void)?
 
+    private var isDraggingWipe = false
     private var lastDragLocationInWindow: NSPoint?
     private var cropDragStartNormalized: CGPoint?
     private var cropDragPreviewRect: CGRect?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        clipsToBounds = true
     }
 
     required init?(coder: NSCoder) {
@@ -427,6 +462,9 @@ fileprivate final class ImageDocumentView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        if wipePosition != nil {
+            (isOnWipeDivider(event) ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
+        }
         reportCursor(at: event)
     }
 
@@ -443,8 +481,6 @@ fileprivate final class ImageDocumentView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.black.setFill()
-        dirtyRect.fill()
 
         guard let image else {
             drawPlaceholder(in: dirtyRect)
@@ -474,6 +510,10 @@ fileprivate final class ImageDocumentView: NSView {
             drawCropOverlay(in: drawRect, cropNormalized: CropGeometry.flippedVertically(crop))
         }
 
+        if let wipePosition {
+            drawWipeDivider(at: wipePosition, in: drawRect)
+        }
+
         if let highlightRectNormalized, highlightRectNormalized.width > 0, highlightRectNormalized.height > 0 {
             let overlayRect = CGRect(
                 x: drawRect.minX + (highlightRectNormalized.minX * drawRect.width),
@@ -493,6 +533,10 @@ fileprivate final class ImageDocumentView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         onSelect()
+        if isOnWipeDivider(event) {
+            isDraggingWipe = true
+            return
+        }
         if allowsCropEditing, showCropOverlay, event.modifierFlags.contains(.option) {
             cropDragStartNormalized = normalizedImagePoint(from: convert(event.locationInWindow, from: nil))
             cropDragPreviewRect = cropRectNormalized
@@ -506,6 +550,12 @@ fileprivate final class ImageDocumentView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if isDraggingWipe {
+            let point = imagePoint(from: convert(event.locationInWindow, from: nil))
+            onWipePositionChange?(min(max(point.x, 0), 1))
+            return
+        }
+
         if
             allowsCropEditing,
             showCropOverlay,
@@ -531,11 +581,10 @@ fileprivate final class ImageDocumentView: NSView {
             x: (nextLocationInWindow.x - lastDragLocationInWindow.x) / magnification,
             y: (nextLocationInWindow.y - lastDragLocationInWindow.y) / magnification
         )
-        let visibleRect = scrollView.documentVisibleRect
-        let targetOrigin = CGPoint(
-            x: min(max(visibleRect.origin.x - delta.x, 0), max(bounds.width - visibleRect.width, 0)),
-            y: min(max(visibleRect.origin.y + delta.y, 0), max(bounds.height - visibleRect.height, 0))
-        )
+        let clipView = scrollView.contentView
+        let targetOrigin = clipView.constrainBoundsRect(
+            clipView.bounds.offsetBy(dx: -delta.x, dy: delta.y)
+        ).origin
         scrollView.contentView.scroll(to: targetOrigin)
         scrollView.reflectScrolledClipView(scrollView.contentView)
         self.lastDragLocationInWindow = nextLocationInWindow
@@ -546,10 +595,57 @@ fileprivate final class ImageDocumentView: NSView {
             onCropRectChange?(cropDragPreviewRect.clampedUnit())
         }
 
+        isDraggingWipe = false
         cropDragStartNormalized = nil
         cropDragPreviewRect = nil
         lastDragLocationInWindow = nil
         needsDisplay = true
+    }
+
+    private func isOnWipeDivider(_ event: NSEvent) -> Bool {
+        guard let wipePosition else {
+            return false
+        }
+
+        let point = imagePoint(from: convert(event.locationInWindow, from: nil))
+        let distance = abs(point.x - wipePosition) * max(imageSize.width, 1) * displayScale
+        return distance <= 10 && (0...1).contains(point.y)
+    }
+
+    private func drawWipeDivider(at position: Double, in drawRect: CGRect) {
+        let unit = 1 / max(displayScale, 0.001)
+        let x = drawRect.minX + (drawRect.width * position)
+
+        func line(width: CGFloat, color: NSColor) {
+            color.setFill()
+            CGRect(x: x - (width / 2), y: drawRect.minY, width: width, height: drawRect.height).fill()
+        }
+        line(width: 4 * unit, color: .black.withAlphaComponent(0.35))
+        line(width: 2 * unit, color: .white)
+
+        let visible = visibleRect
+        let middle = imagePoint(from: CGPoint(x: visible.midX, y: visible.midY))
+        // This view is flipped while image points measure y from the bottom.
+        let y = drawRect.minY + (drawRect.height * (1 - min(max(middle.y, 0), 1)))
+        let radius = 13 * unit
+        let handle = NSBezierPath(ovalIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+        NSColor.white.setFill()
+        handle.fill()
+        NSColor.black.withAlphaComponent(0.35).setStroke()
+        handle.lineWidth = unit
+        handle.stroke()
+
+        let arrows = NSBezierPath()
+        for direction in [-1.0, 1.0] {
+            arrows.move(to: CGPoint(x: x + (direction * 3.5 * unit), y: y - (4 * unit)))
+            arrows.line(to: CGPoint(x: x + (direction * 7.5 * unit), y: y))
+            arrows.line(to: CGPoint(x: x + (direction * 3.5 * unit), y: y + (4 * unit)))
+        }
+        arrows.lineWidth = 1.8 * unit
+        arrows.lineCapStyle = .round
+        arrows.lineJoinStyle = .round
+        NSColor.black.withAlphaComponent(0.8).setStroke()
+        arrows.stroke()
     }
 
     private func reportCursor(at event: NSEvent) {
@@ -564,6 +660,15 @@ fileprivate final class ImageDocumentView: NSView {
     }
 
     private func normalizedImagePoint(from documentPoint: CGPoint) -> CGPoint? {
+        let point = imagePoint(from: documentPoint)
+        guard (0...1).contains(point.x), (0...1).contains(point.y) else {
+            return nil
+        }
+        return point
+    }
+
+    /// Image position of a document point, y from the bottom; outside 0...1 beyond the image.
+    private func imagePoint(from documentPoint: CGPoint) -> CGPoint {
         let centerX = bounds.midX
         let centerY = bounds.midY
         var local = CGPoint(x: documentPoint.x - centerX, y: documentPoint.y - centerY)
@@ -580,10 +685,6 @@ fileprivate final class ImageDocumentView: NSView {
         let height = max(imageSize.height, 1)
         let normalizedX = (local.x + width / 2) / width
         let normalizedY = 1 - ((local.y + height / 2) / height)
-
-        guard normalizedX >= 0, normalizedX <= 1, normalizedY >= 0, normalizedY <= 1 else {
-            return nil
-        }
 
         return CGPoint(x: normalizedX, y: normalizedY)
     }

@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "Sources" / "RawComp" / "Resources"
 # Strings whose correct translation happens to be identical to the English text.
+SAME_IN_ALL_LOCALES = {"compare.short.deltaE", "format.percent"}
 SAME_AS_ENGLISH = {"de": {"settings.version"}, "fr": {"settings.version"}}
 LOCALES = ["de", "fr", "zh-Hans", "ja", "es", "it", "ko", "pt"]
 
@@ -28,7 +29,7 @@ def main() -> int:
         path = ROOT / f"{locale}.lproj" / "Localizable.strings"
         loc_vals = parse_entries(path.read_text())
         missing = sorted(set(en_vals) - set(loc_vals))
-        allowed = SAME_AS_ENGLISH.get(locale, set())
+        allowed = SAME_IN_ALL_LOCALES | SAME_AS_ENGLISH.get(locale, set())
         same = sorted(
             k for k in en_vals if k in loc_vals and loc_vals[k] == en_vals[k] and k not in allowed
         )

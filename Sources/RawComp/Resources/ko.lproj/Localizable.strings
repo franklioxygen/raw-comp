@@ -9,32 +9,25 @@
 "inspector.pipeline.raw_preview" = "RAW / 미리보기";
 "inspector.pipeline.standard" = "표준 파이프라인";
 "inspector.zoom" = "확대/축소";
-"inspector.rotation" = "회전";
 "inspector.exif" = "EXIF 정보";
-"top_info.title" = "상단 정보 막대";
+"top_info.title" = "이미지 위";
 "top_info.pane" = "창";
 "picker.all" = "전체";
 "picker.clear" = "지우기";
 "inspector.empty" = "이미지가 있는 창을 선택하면 파일 세부 정보와 뷰포트 상태를 확인할 수 있습니다.";
 
-"adjustments.title" = "비교 조정";
-"adjustments.subtitle" = "로드된 모든 창에 적용됩니다.";
 "adjustments.exposure" = "노출";
 "adjustments.brightness" = "밝기";
 "adjustments.contrast" = "대비";
 "adjustments.saturation" = "채도";
-"adjustments.detail" = "디테일";
 "adjustments.status.neutral" = "중립";
 "adjustments.status.active" = "활성";
 
-"settings.title" = "고급 설정";
 "settings.appearance" = "모양";
 "settings.language" = "언어";
 "settings.autoupdate" = "자동 업데이트 확인 사용";
-"settings.manual_update" = "수동 업데이트";
 "settings.check_updates" = "업데이트 확인…";
 "settings.software_version" = "소프트웨어 버전";
-"settings.footer.available" = "테마와 언어 변경은 즉시 적용됩니다. 현지화 리소스가 있으면 선택한 언어가 사용됩니다.";
 "settings.footer.unavailable" = "이 빌드에서는 Sparkle이 구성되지 않아 업데이트 제어를 사용할 수 없습니다.";
 "settings.version" = "버전 %@ (빌드 %@)";
 "settings.theme.system" = "시스템 테마";
@@ -62,13 +55,11 @@
 "toolbar.actual_pixels" = "실제 픽셀";
 "toolbar.rotate_left" = "왼쪽으로 회전";
 "toolbar.rotate_right" = "오른쪽으로 회전";
-"toolbar.advanced_settings" = "고급 설정";
 "toolbar.hide_inspector" = "검사기 숨기기";
 "toolbar.show_inspector" = "검사기 표시";
 
 "error.unreadable_file" = "%@ 파일을 읽을 수 없습니다.";
-"error.no_decoder" = "%@ 파일을 열 수 있는 디코더가 없습니다.";
-"error.quicklook_failed" = "Quick Look이 %@의 미리보기를 생성하지 못했습니다.";
+"error.no_decoder" = "“%@”을(를) 열 수 없습니다. 파일이 손상되었거나 이 Mac에서 지원하지 않는 형식일 수 있습니다.";
 
 "exif.camera_make" = "카메라 제조사";
 "exif.camera_model" = "카메라 모델";
@@ -89,8 +80,7 @@
 "exif.gps_longitude" = "GPS 경도";
 
 "format.ev" = "%.2f EV 보정";
-"format.percent" = "%d퍼센트";
-"format.degrees" = "%d도";
+"format.percent" = "%d%%";
 "format.aperture" = "조리개 f/%@";
 "format.focal_length" = "초점 거리 %@ mm";
 "format.bias_ev" = "%@ EV 보정";
@@ -98,7 +88,6 @@
 "format.zero_seconds" = "0초";
 "format.fraction_seconds" = "1/%d초";
 "format.seconds" = "%@초";
-"format.iso" = "ISO 감도 %@";
 
 "canvas.placeholder" = "비교를 시작하려면 이미지를 불러오세요.";
 
@@ -106,13 +95,8 @@
 "pane.state.loading" = "불러오는 중";
 "pane.state.ready" = "준비됨";
 "pane.title" = "창 %d";
-"pane.empty_description" = "비교를 시작하려면 일반 이미지 또는 RAW 파일을 불러오세요.";
-"pane.load_image" = "이미지 불러오기";
 
 "common.unknown" = "알 수 없음";
-"common.not_available" = "해당 없음";
-"common.reset" = "재설정";
-"common.done" = "완료";
 
 "layout.title" = "%d창";
 
@@ -129,7 +113,6 @@
 /* Added from en fallback */
 "adjustments.aspect_lock" = "종횡비 잠금";
 "adjustments.blacks" = "블랙";
-"adjustments.bypass" = "모두 우회";
 "adjustments.bypass_hold_hint" = "\\ 키를 누르고 있으면 원본을 미리 봅니다.";
 "adjustments.chromatic_aberration" = "색수차";
 "adjustments.clarity" = "선명도";
@@ -192,13 +175,11 @@
 "compare.mode.label" = "비교 모드";
 "compare.mode.lumaOnly" = "휘도만";
 "compare.mode.noiseEmphasis" = "노이즈 강조";
-"compare.mode.normal" = "일반";
+"compare.mode.normal" = "나란히";
 "compare.mode.wipe" = "와이프";
 "compare.reference.0" = "창 1 (기준)";
 "compare.reference.1" = "창 2 (기준)";
 "compare.reference.label" = "기준";
-"compare.wipe_drag_hint" = "비교 그리드에서 구분선을 드래그하거나 슬라이더를 사용하세요.";
-"compare.wipe_position" = "와이프 위치";
 "export.default_filename" = "비교.png";
 "export.save_panel_message" = "현재 비교 그리드를 PNG 또는 TIFF로 보냅니다.";
 "geometry.crop_hint" = "Option 키를 누른 채 드래그하여 활성 창에 자르기를 설정합니다.";
@@ -208,24 +189,13 @@
 "histogram.display.label" = "표시";
 "histogram.display.luma" = "휘도";
 "histogram.display.rgb" = "RGB 표시";
-"histogram.profile" = "프로필";
 "histogram.readout.delta_e" = "색차 ΔE";
-"histogram.readout.empty" = "이미지 위에 커서를 올리세요.";
-"histogram.readout.luma" = "휘도";
-"histogram.readout.position" = "좌표";
-"histogram.readout.rgb" = "RGB 값";
+"histogram.readout.empty" = "포인터를 이미지 위로 옮기면 픽셀 값을 볼 수 있습니다.";
 "histogram.sample.1x1" = "1×1 샘플";
 "histogram.sample.3x3" = "3×3 샘플";
 "histogram.sample.5x5" = "5×5 샘플";
 "histogram.sample.label" = "샘플";
 "inspector.badge.active" = "활성";
-"inspector.compare_mode" = "비교 모드";
-"inspector.crop_rect" = "자르기";
-"inspector.geometry_flip" = "뒤집기";
-"inspector.geometry_flip.both" = "양쪽";
-"inspector.geometry_flip.horizontal" = "좌우 뒤집기";
-"inspector.geometry_flip.vertical" = "상하 뒤집기";
-"inspector.geometry_rotate" = "회전";
 "inspector.path" = "경로";
 "inspector.section.blackAndWhite" = "흑백";
 "inspector.section.color" = "색상";
@@ -239,18 +209,11 @@
 "inspector.section.optics" = "광학";
 "inspector.section.presence" = "존재감 / 디테일";
 "inspector.section.toneCurve" = "톤 커브";
-"optics.flat_field_note" = "보정된 플랫 필드는 이후 RAW 워크플로에서 지원 예정입니다.";
 "optics.no_lens_profile" = "렌즈 프로필에는 렌즈 EXIF 메타데이터가 필요합니다.";
-"presets.copy" = "복사";
-"presets.default" = "기본값";
-"presets.delete" = "%@ 삭제";
-"presets.load_label" = "프리셋 불러오기";
 "presets.name_placeholder" = "프리셋 이름";
-"presets.paste" = "붙여넣기";
 "presets.save" = "프리셋 저장";
 "section.copy" = "섹션 복사";
 "section.paste" = "섹션 붙여넣기";
-"session.default_filename" = "비교.rawcomp";
 "session.open_panel_message" = "RawComp 비교 세션을 엽니다.";
 "session.save_panel_message" = "레이아웃, 창, 설정을 저장합니다.";
 "status.adjustments_copied" = "비교 설정을 복사했습니다.";
@@ -260,7 +223,6 @@
 "status.export_failed" = "보내기에 실패했습니다.";
 "status.export_no_images" = "보낼 이미지가 로드되지 않았습니다.";
 "status.export_saved" = "비교를 보냈습니다.";
-"status.preset_default_loaded" = "기본 프리셋을 불러왔습니다.";
 "status.preset_loaded" = "프리셋을 불러왔습니다.";
 "status.preset_saved" = "프리셋을 저장했습니다.";
 "status.section_copied" = "섹션을 복사했습니다.";
@@ -279,26 +241,18 @@
 "tone_curve.reset_master" = "마스터 재설정";
 "toolbar.clear_recent_sessions" = "최근 세션 지우기";
 "toolbar.export_comparison" = "비교보내기";
-"toolbar.open_session" = "세션 열기…";
-"toolbar.save_session" = "세션 저장…";
 "toolbar.session_menu" = "세션";
 /* Added from en fallback */
 "color.auto_balance" = "자동 밸런스";
 "color.reset_basic" = "기본 재설정";
-"histogram.readout.active" = "활성";
-"histogram.readout.reference" = "기준";
-"settings.export_labels" = "보내기에 창 레이블 포함";
 "settings.open_last_session" = "시작 시 마지막 세션 열기";
 "status.auto_balance_applied" = "자동 밸런스를 적용했습니다.";
 "status.auto_balance_failed" = "자동 밸런스에 실패했습니다.";
-"status.no_recent_session" = "최근 세션이 없습니다.";
 "status.opened_last_session" = "마지막 세션을 열었습니다.";
-"toolbar.open_recent_session" = "최근 세션 열기";
 /* Added from en fallback */
 "adjustments.sharpen_detail" = "선명화 디테일";
 "adjustments.sharpen_masking" = "선명화 마스킹";
 "compare.blink_interval" = "깜빡임 간격";
-"inspector.copy_path" = "경로 복사";
 "light.auto_tone" = "자동 톤";
 "status.auto_light_applied" = "자동 톤을 적용했습니다.";
 "status.auto_light_failed" = "자동 톤에 실패했습니다.";
@@ -317,3 +271,56 @@
 "optics.flat_field_standard" = "센서 비네팅 비교용 경미한 플랫 보정.";
 "optics.lens_profile_estimate" = "배럴·비네팅·색번짐 추정 보정(슬라이더는 추가 적용).";
 "tone_curve.channel.label" = "채널";
+
+"welcome.title" = "이미지를 나란히 비교";
+"welcome.message" = "사진 2~6장을 여기에 놓거나 Mac에서 여세요. JPEG, PNG, HEIC 및 대부분의 카메라 RAW 파일을 지원합니다.";
+"welcome.recent" = "최근 세션";
+"menu.open_images" = "이미지 열기…";
+"menu.open_session" = "세션 열기…";
+"menu.save_session" = "세션 저장…";
+"menu.open_recent" = "최근 사용 열기";
+"menu.export" = "비교 내보내기…";
+"menu.compare" = "비교";
+"toolbar.layout" = "레이아웃";
+"toolbar.session" = "세션";
+"toolbar.link" = "이미지 함께 이동";
+"toolbar.info" = "이미지 정보";
+"compare.short.normal" = "나란히";
+"compare.short.wipe" = "와이프";
+"compare.short.blink" = "깜박임";
+"compare.short.absoluteDifference" = "차이";
+"compare.short.deltaE" = "ΔE";
+"compare.short.lumaOnly" = "휘도";
+"compare.short.clippingOverlay" = "클리핑";
+"compare.short.falseColor" = "가색상";
+"compare.short.edgeMap" = "가장자리";
+"compare.short.noiseEmphasis" = "노이즈";
+"compare.needs_two_panes" = "이 보기를 사용하려면 2분할 레이아웃으로 전환하세요.";
+"compare.swap" = "이미지 1과 2 바꾸기";
+"compare.next_mode" = "다음 비교 모드";
+"compare.previous_mode" = "이전 비교 모드";
+"pane.drop_hint" = "여기에 이미지를 놓으세요";
+"pane.choose_image" = "이미지 선택…";
+"pane.actions" = "이미지 동작";
+"pane.replace" = "이미지 바꾸기…";
+"pane.reveal" = "Finder에서 보기";
+"pane.copy_path" = "경로 복사";
+"pane.remove" = "비교에서 제거";
+"inspector.tab.adjust" = "조정";
+"inspector.tab.info" = "정보";
+"adjustments.show_original" = "원본 보기";
+"adjustments.reset_all" = "모든 조정 재설정";
+"presets.menu" = "프리셋";
+"presets.save_as" = "프리셋으로 저장…";
+"presets.delete_menu" = "프리셋 삭제";
+"presets.copy_all" = "모든 조정 복사";
+"presets.paste_all" = "조정 붙여넣기";
+"section.options" = "섹션 옵션";
+"section.enabled" = "이 섹션 적용";
+"section.reset" = "섹션 재설정";
+"slider.reset_hint" = "이중 클릭하여 재설정";
+"histogram.clip.toggle_hint" = "클릭하면 이미지에서 클리핑된 영역을 표시합니다.";
+"histogram.options" = "히스토그램 옵션";
+"zoom.fit" = "맞춤";
+"common.cancel" = "취소";
+"common.save" = "저장";

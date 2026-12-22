@@ -1,114 +1,43 @@
 import SwiftUI
 
 struct ContentView: View {
-    var store: WorkspaceStore
+    @Bindable var store: WorkspaceStore
     var settingsController: AppSettingsController
-    @State private var showingAdvancedSettings = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            WorkspaceToolbar(
-                store: store,
-                onOpenAdvancedSettings: { showingAdvancedSettings = true }
-            )
-            Divider()
-            HSplitView {
-                ComparisonGridView(store: store)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                if store.showInspector {
-                    InspectorView(store: store)
-                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 340)
+        Group {
+            if store.isWorkspaceEmpty {
+                VStack(spacing: 0) {
+                    WelcomeView(store: store)
+                    Divider()
+                    WorkspaceStatusBar(store: store)
                 }
+            } else {
+                workspace
             }
-
-            Divider()
-            WorkspaceStatusBar(message: store.statusMessage)
         }
+        .toolbar {
+            WorkspaceToolbar(store: store)
+        }
+        .navigationTitle("RawComp")
         .id(settingsController.language.rawValue)
-        .background(Color(nsColor: .windowBackgroundColor))
         .task {
             store.tryOpenLastSessionOnLaunch()
         }
-        .sheet(isPresented: $showingAdvancedSettings) {
-            AdvancedSettingsView(settingsController: settingsController)
-        }
     }
-}
 
-private struct AdvancedSettingsView: View {
-    @Bindable var settingsController: AppSettingsController
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            L10n.text("settings.title")
-                .font(.title2.weight(.semibold))
-
-            Form {
-                Picker(L10n.string("settings.appearance"), selection: $settingsController.theme) {
-                    ForEach(AppTheme.allCases) { theme in
-                        L10n.text(theme.titleKey).tag(theme)
-                    }
-                }
-
-                Picker(L10n.string("settings.language"), selection: $settingsController.language) {
-                    ForEach(AppLanguage.allCases) { language in
-                        L10n.text(language.titleKey).tag(language)
-                    }
-                }
-
-                Toggle(
-                    L10n.string("settings.autoupdate"),
-                    isOn: Binding(
-                        get: { settingsController.autoUpdateEnabled },
-                        set: { settingsController.setAutoUpdateEnabled($0) }
-                    )
-                )
-                .disabled(!settingsController.canManageAutoUpdate)
-
-                Toggle(
-                    L10n.string("settings.open_last_session"),
-                    isOn: Binding(
-                        get: { LaunchWorkspacePreferences.openLastSessionOnLaunch },
-                        set: { LaunchWorkspacePreferences.openLastSessionOnLaunch = $0 }
-                    )
-                )
-
-                HStack {
-                    L10n.text("settings.manual_update")
-                    Spacer()
-                    Button(L10n.string("settings.check_updates"), action: settingsController.checkForUpdates)
-                        .disabled(!settingsController.canCheckForUpdates)
-                }
-
-                HStack {
-                    L10n.text("settings.software_version")
-                    Spacer()
-                    Text(L10n.string("settings.version", AppVersion.marketingVersion, AppVersion.buildNumber))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .formStyle(.grouped)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(settingsController.canManageAutoUpdate
-                    ? L10n.string("settings.footer.available")
-                    : L10n.string("settings.footer.unavailable"))
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            HStack {
-                Spacer()
-                Button(L10n.string("common.done")) {
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-            }
+    /// The inspector belongs to the images: there is nothing to adjust until one is open.
+    private var workspace: some View {
+        VStack(spacing: 0) {
+            CompareBar(store: store)
+            Divider()
+            ComparisonGridView(store: store)
+            Divider()
+            WorkspaceStatusBar(store: store)
         }
-        .padding(20)
-        .frame(width: 440)
+        .inspector(isPresented: $store.showInspector) {
+            InspectorView(store: store)
+                .inspectorColumnWidth(min: 280, ideal: 300, max: 400)
+        }
     }
 }

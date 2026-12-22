@@ -39,7 +39,7 @@ private func solidImage(_ rgb: RGB, width: Int = 60, height: Int = 40) -> CGImag
         store.resetAllAdjustmentsIncludingInspector()
         await settle(0.05)
         store.updateAdjustmentValue(\.light.exposureEV, to: 1)
-        store.resetControl(\.light.exposureEV)
+        store.updateAdjustmentValue(\.light.exposureEV, to: 0)
         await settle(0.05)
         #expect(store.adjustments.light.exposureEV == 0)
     }
@@ -167,6 +167,157 @@ private func solidImage(_ rgb: RGB, width: Int = 60, height: Int = 40) -> CGImag
 
 // MARK: - Models
 
+/// Writes a small image to disk, for code that loads by URL.
+private func temporaryImage(_ name: String, _ rgb: RGB) throws -> URL {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("RawCompTests", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let url = folder.appendingPathComponent(name + ".png")
+    let data = try #require(NSBitmapImageRep(cgImage: solidImage(rgb)).representation(using: .png, properties: [:]))
+    try data.write(to: url)
+    return url
+}
+
+@Suite(.serialized) @MainActor struct WorkspaceInteractionTests {
+    private func emptyStore() async -> WorkspaceStore {
+        let store = WorkspaceStore()
+        store.resetAllAdjustmentsIncludingInspector()
+        store.layout = .two
+        await settle(0.05)
+        return store
+    }
+
+    private func loadTwoImages(into store: WorkspaceStore) {
+        store.panes[0].loadedImage = makeLoadedImage(solidImage(RGB(40, 40, 40)))
+        store.panes[1].loadedImage = makeLoadedImage(solidImage(RGB(200, 200, 200)))
+    }
+
+    @Test func aSingleFileFillsAFreePaneBeforeReplacingAnImage() async throws {
+        let store = await emptyStore()
+        store.importImages(urls: [try temporaryImage("one", RGB(10, 10, 10))])
+        await waitUntil { store.panes[0].loadedImage != nil }
+        store.importImages(urls: [try temporaryImage("two", RGB(20, 20, 20))])
+        await waitUntil { store.panes[1].loadedImage != nil }
+        #expect(store.panes[0].loadedImage?.url.lastPathComponent == "one.png")
+        #expect(store.panes[1].loadedImage?.url.lastPathComponent == "two.png")
+    }
+
+    @Test func droppingMoreFilesThanPanesGrowsTheLayout() async throws {
+        let store = await emptyStore()
+        let urls = try (1...3).map { try temporaryImage("many\($0)", RGB(10 * $0, 10, 10)) }
+        store.importDroppedFiles(urls, into: store.panes[1].id)
+        #expect(store.layout == .three)
+        await waitUntil { store.visiblePanes.allSatisfy { $0.loadedImage != nil } }
+        #expect(store.visiblePanes.compactMap { $0.loadedImage?.url.lastPathComponent } == urls.map(\.lastPathComponent))
+    }
+
+    @Test func combinedModesShowOnePictureAndOtherModesShowAll() async throws {
+        let store = await emptyStore()
+        loadTwoImages(into: store)
+        #expect(store.displayedPanes.count == 2)
+        store.setCompareMode(.wipe)
+        await settle(0.05)
+        #expect(store.displayedPanes.count == 1)
+        store.setCompareMode(.edgeMap)
+        await settle(0.05)
+        #expect(store.displayedPanes.count == 2)
+        store.setCompareMode(.wipe)
+        await settle(0.05)
+        store.removeImage(from: store.panes[1].id)
+        #expect(store.displayedPanes.count == 2, "a missing image must leave its empty pane reachable")
+    }
+
+    @Test func changingAControlTurnsItsSectionBackOn() async throws {
+        let store = await emptyStore()
+        store.toggleSectionEnabled(.light)
+        await settle(0.05)
+        #expect(!store.adjustments.inspector.enabledSections.contains(.light))
+        store.updateAdjustmentValue(\.light.exposureEV, to: 1)
+        await settle(0.05)
+        #expect(store.adjustments.inspector.enabledSections.contains(.light))
+    }
+
+    @Test func resettingAdjustmentsKeepsTheCompareMode() async throws {
+        let store = await emptyStore()
+        loadTwoImages(into: store)
+        store.setCompareMode(.wipe)
+        store.updateAdjustmentValue(\.light.exposureEV, to: 1)
+        await settle(0.05)
+        store.resetAllAdjustments()
+        await settle(0.05)
+        #expect(store.adjustments.light == .neutral)
+        #expect(store.activeCompareMode == .wipe)
+    }
+
+    @Test func steppingSkipsModesThatCannotBeUsed() async throws {
+        let store = await emptyStore()
+        store.layout = .four
+        store.setCompareMode(.normal)
+        await settle(0.05)
+        store.stepCompareMode(by: 1)
+        await settle(0.05)
+        #expect(store.activeCompareMode == .lumaOnly)
+        store.stepCompareMode(by: -2)
+        await settle(0.05)
+        #expect(store.activeCompareMode == .noiseEmphasis)
+    }
+
+    @Test func swappingExchangesImagesAndRefreshesTheHistogram() async throws {
+        let store = await emptyStore()
+        loadTwoImages(into: store)
+        store.selectPane(store.panes[0].id)
+        store.updateAdjustmentValue(\.light.exposureEV, to: 0.01)
+        await waitUntil { store.activeHistogram != nil }
+        await settle(0.3)
+        let before = try #require(store.activeHistogram)
+        let first = store.panes[0].loadedImage?.cgImage
+        store.swapFirstTwoPanes()
+        #expect(store.panes[1].loadedImage?.cgImage === first)
+        await waitUntil { store.activeHistogram != nil && store.activeHistogram != before }
+        #expect(store.activeHistogram != before)
+    }
+}
+
+/// Sends real mouse events to a slider and checks that an edit always begins and ends.
+@Test @MainActor func valueSliderFollowsTheMouseAndEndsTheEdit() async throws {
+    final class Model { var value = 0.0; var editing: [Bool] = [] }
+    let model = Model()
+    struct Host: View {
+        let model: Model
+        @State private var value = 0.0
+        var body: some View {
+            ValueSlider(
+                title: "Test", value: $value, range: -100...100, step: 1, neutral: 0,
+                onEditingChanged: { model.editing.append($0) }
+            )
+            .onChange(of: value) { _, new in model.value = new }
+            .frame(width: 213, height: 18)
+        }
+    }
+    let window = NSWindow(
+        contentRect: CGRect(x: 0, y: 0, width: 213, height: 18), styleMask: [.borderless], backing: .buffered, defer: false
+    )
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: Host(model: model))
+    window.orderFrontRegardless()
+    await settle(0.2)
+    for (type, x) in [(NSEvent.EventType.leftMouseDown, 106.5), (.leftMouseDragged, 140), (.leftMouseDragged, 156.5), (.leftMouseUp, 156.5)] {
+        window.sendEvent(mouseEvent(type, at: CGPoint(x: x, y: 9), in: window))
+        await settle(0.05)
+    }
+    await settle(0.2)
+    #expect(model.value == 50)
+    #expect(model.editing == [true, false])
+    window.close()
+}
+
+@MainActor
+private func mouseEvent(_ type: NSEvent.EventType, at point: CGPoint, in window: NSWindow) -> NSEvent {
+    NSEvent.mouseEvent(
+        with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+    )!
+}
+
 @Test func lockedCropKeepsImageAspectInsideTheFrame() async throws {
     let rect = CropGeometry.rect(from: CGPoint(x: 0.2, y: 0.2), to: CGPoint(x: 0.6, y: 0.3), locksAspect: true)
     #expect(abs(rect.width - 0.4) < 0.001 && abs(rect.height - 0.4) < 0.001, "\(rect)")
@@ -231,6 +382,48 @@ private func solidImage(_ rgb: RGB, width: Int = 60, height: Int = 40) -> CGImag
         window.layoutIfNeeded()
         await settle(0.4)
         #expect(abs(scrollView.magnification - 0.5) < 0.01, "fit follows resize: \(scrollView.magnification)")
+        window.close()
+    }
+
+    @Test func fittedImageIsCenteredInThePane() async throws {
+        let store = WorkspaceStore()
+        store.resetAllAdjustmentsIncludingInspector()
+        store.panes[0].loadedImage = makeLoadedImage(solidImage(RGB(90, 90, 90), width: 1600, height: 400))
+        let (window, scrollView) = try #require(host(store, size: CGSize(width: 400, height: 300)))
+        await settle(0.4)
+        let document = try #require(scrollView.documentView)
+        let image = document.convert(document.bounds, to: nil)
+        let pane = scrollView.convert(scrollView.bounds, to: nil)
+        #expect(abs(image.midY - pane.midY) < 1, "\(image) in \(pane)")
+        #expect(abs(image.midX - pane.midX) < 1, "\(image) in \(pane)")
+        window.close()
+    }
+
+    @Test func draggingTheWipeDividerMovesItAndNotTheImage() async throws {
+        let store = WorkspaceStore()
+        store.resetAllAdjustmentsIncludingInspector()
+        store.layout = .two
+        for pane in store.panes.prefix(2) {
+            pane.loadedImage = makeLoadedImage(solidImage(RGB(90, 90, 90), width: 1600, height: 800))
+        }
+        store.setCompareMode(.wipe)
+        store.setWipePosition(0.5)
+        let (window, scrollView) = try #require(host(store, size: CGSize(width: 400, height: 300)))
+        await settle(0.5)
+        let document = try #require(scrollView.documentView)
+        let frame = document.convert(document.bounds, to: nil)
+        for (type, x) in [(NSEvent.EventType.leftMouseDown, 0.5), (.leftMouseDragged, 0.6), (.leftMouseDragged, 0.75), (.leftMouseUp, 0.75)] {
+            let event = mouseEvent(type, at: CGPoint(x: frame.minX + frame.width * x, y: frame.midY), in: window)
+            switch type {
+            case .leftMouseDown: document.mouseDown(with: event)
+            case .leftMouseDragged: document.mouseDragged(with: event)
+            default: document.mouseUp(with: event)
+            }
+            await settle(0.05)
+        }
+        await settle(0.2)
+        #expect(abs(store.adjustments.compareMode.wipePosition - 0.75) < 0.01)
+        #expect(document.convert(document.bounds, to: nil).equalTo(frame))
         window.close()
     }
 

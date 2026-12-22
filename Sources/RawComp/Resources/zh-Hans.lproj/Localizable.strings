@@ -9,32 +9,25 @@
 "inspector.pipeline.raw_preview" = "RAW / 预览";
 "inspector.pipeline.standard" = "标准流程";
 "inspector.zoom" = "缩放";
-"inspector.rotation" = "旋转";
 "inspector.exif" = "EXIF 元数据";
-"top_info.title" = "顶部信息栏";
+"top_info.title" = "图片上方";
 "top_info.pane" = "面板";
 "picker.all" = "全部";
 "picker.clear" = "清除";
 "inspector.empty" = "选择一个包含图像的面板以查看文件详情和视口状态。";
 
-"adjustments.title" = "比较调整";
-"adjustments.subtitle" = "应用于每个已加载的图像窗格。";
 "adjustments.exposure" = "曝光";
 "adjustments.brightness" = "亮度";
 "adjustments.contrast" = "对比度";
 "adjustments.saturation" = "饱和度";
-"adjustments.detail" = "细节";
 "adjustments.status.neutral" = "中性";
 "adjustments.status.active" = "已启用";
 
-"settings.title" = "高级设置";
 "settings.appearance" = "外观";
 "settings.language" = "语言";
 "settings.autoupdate" = "启用自动检查更新";
-"settings.manual_update" = "手动更新";
 "settings.check_updates" = "检查更新…";
 "settings.software_version" = "软件版本";
-"settings.footer.available" = "主题和语言更改会立即生效。语言选择会在有本地化资源时使用。";
 "settings.footer.unavailable" = "此构建未配置 Sparkle，因此更新控制不可用。";
 "settings.version" = "版本 %@（构建 %@）";
 "settings.theme.system" = "跟随系统外观";
@@ -62,13 +55,11 @@
 "toolbar.actual_pixels" = "实际像素";
 "toolbar.rotate_left" = "向左旋转";
 "toolbar.rotate_right" = "向右旋转";
-"toolbar.advanced_settings" = "高级设置";
 "toolbar.hide_inspector" = "隐藏检查器";
 "toolbar.show_inspector" = "显示检查器";
 
 "error.unreadable_file" = "无法读取 %@。";
-"error.no_decoder" = "没有可用的解码器可以打开 %@。";
-"error.quicklook_failed" = "快速查看无法为 %@ 生成预览。";
+"error.no_decoder" = "无法打开“%@”。文件可能已损坏，或此 Mac 不支持该格式。";
 
 "exif.camera_make" = "相机品牌";
 "exif.camera_model" = "相机型号";
@@ -89,8 +80,7 @@
 "exif.gps_longitude" = "GPS 经度";
 
 "format.ev" = "%.2f 档";
-"format.percent" = "百分之%d";
-"format.degrees" = "%d 度";
+"format.percent" = "%d%%";
 "format.aperture" = "光圈 f/%@";
 "format.focal_length" = "焦距 %@ mm";
 "format.bias_ev" = "%@ 档曝光补偿";
@@ -98,7 +88,6 @@
 "format.zero_seconds" = "0 秒";
 "format.fraction_seconds" = "1/%d 秒";
 "format.seconds" = "%@ 秒";
-"format.iso" = "感光度 ISO %@";
 
 "canvas.placeholder" = "加载图像以开始对比。";
 
@@ -106,13 +95,8 @@
 "pane.state.loading" = "加载中";
 "pane.state.ready" = "就绪";
 "pane.title" = "面板 %d";
-"pane.empty_description" = "加载标准图像或 RAW 文件以开始对比。";
-"pane.load_image" = "加载图像";
 
 "common.unknown" = "未知";
-"common.not_available" = "无";
-"common.reset" = "重置";
-"common.done" = "完成";
 
 "layout.title" = "%d 窗格";
 
@@ -129,7 +113,6 @@
 /* Added from en fallback */
 "adjustments.aspect_lock" = "锁定宽高比";
 "adjustments.blacks" = "黑色";
-"adjustments.bypass" = "绕过全部";
 "adjustments.bypass_hold_hint" = "按住 \\ 预览原图。";
 "adjustments.chromatic_aberration" = "色差";
 "adjustments.clarity" = "清晰度";
@@ -192,13 +175,11 @@
 "compare.mode.label" = "比较模式";
 "compare.mode.lumaOnly" = "仅亮度";
 "compare.mode.noiseEmphasis" = "噪点强调";
-"compare.mode.normal" = "正常";
+"compare.mode.normal" = "并排";
 "compare.mode.wipe" = "擦除";
 "compare.reference.0" = "窗格 1（参考）";
 "compare.reference.1" = "窗格 2（参考）";
 "compare.reference.label" = "参考";
-"compare.wipe_drag_hint" = "在比较网格上拖动分隔线，或使用滑块。";
-"compare.wipe_position" = "擦除位置";
 "export.default_filename" = "比较.png";
 "export.save_panel_message" = "将当前比较网格导出为 PNG 或 TIFF。";
 "geometry.crop_hint" = "按住 Option 拖动以在活动窗格上设置裁剪。";
@@ -208,24 +189,13 @@
 "histogram.display.label" = "显示";
 "histogram.display.luma" = "亮度";
 "histogram.display.rgb" = "红绿蓝";
-"histogram.profile" = "配置文件";
 "histogram.readout.delta_e" = "色差 ΔE";
-"histogram.readout.empty" = "将光标移到图像上。";
-"histogram.readout.luma" = "亮度";
-"histogram.readout.position" = "坐标";
-"histogram.readout.rgb" = "红绿蓝";
+"histogram.readout.empty" = "将指针移到图片上可读取像素值。";
 "histogram.sample.1x1" = "1×1 像素";
 "histogram.sample.3x3" = "3×3 像素";
 "histogram.sample.5x5" = "5×5 像素";
 "histogram.sample.label" = "采样";
 "inspector.badge.active" = "已调整";
-"inspector.compare_mode" = "比较模式";
-"inspector.crop_rect" = "裁剪";
-"inspector.geometry_flip" = "翻转";
-"inspector.geometry_flip.both" = "两者";
-"inspector.geometry_flip.horizontal" = "水平翻转";
-"inspector.geometry_flip.vertical" = "垂直翻转";
-"inspector.geometry_rotate" = "旋转";
 "inspector.path" = "路径";
 "inspector.section.blackAndWhite" = "黑白";
 "inspector.section.color" = "颜色";
@@ -239,18 +209,11 @@
 "inspector.section.optics" = "光学";
 "inspector.section.presence" = "存在感 / 细节";
 "inspector.section.toneCurve" = "色调曲线";
-"optics.flat_field_note" = "校准平场留待后续 RAW 流程。";
 "optics.no_lens_profile" = "镜头配置文件控件需要镜头 EXIF 元数据。";
-"presets.copy" = "复制";
-"presets.default" = "默认";
-"presets.delete" = "删除 %@";
-"presets.load_label" = "加载预设";
 "presets.name_placeholder" = "预设名称";
-"presets.paste" = "粘贴";
 "presets.save" = "保存预设";
 "section.copy" = "复制分区";
 "section.paste" = "粘贴分区";
-"session.default_filename" = "比较.rawcomp";
 "session.open_panel_message" = "打开 RawComp 比较会话。";
 "session.save_panel_message" = "保存布局、窗格和调整设置。";
 "status.adjustments_copied" = "已复制比较调整。";
@@ -260,7 +223,6 @@
 "status.export_failed" = "导出失败。";
 "status.export_no_images" = "没有已加载的图像可导出。";
 "status.export_saved" = "比较已导出。";
-"status.preset_default_loaded" = "已加载默认预设。";
 "status.preset_loaded" = "已加载预设。";
 "status.preset_saved" = "已保存预设。";
 "status.section_copied" = "已复制分区。";
@@ -279,26 +241,18 @@
 "tone_curve.reset_master" = "重置主曲线";
 "toolbar.clear_recent_sessions" = "清除最近会话";
 "toolbar.export_comparison" = "导出比较布局";
-"toolbar.open_session" = "打开会话…";
-"toolbar.save_session" = "保存会话…";
 "toolbar.session_menu" = "会话";
 /* Added from en fallback */
 "color.auto_balance" = "自动白平衡";
 "color.reset_basic" = "重置基础";
-"histogram.readout.active" = "当前";
-"histogram.readout.reference" = "参考";
-"settings.export_labels" = "导出时显示窗格标签";
 "settings.open_last_session" = "启动时打开最近会话";
 "status.auto_balance_applied" = "已应用自动白平衡。";
 "status.auto_balance_failed" = "自动白平衡失败。";
-"status.no_recent_session" = "没有最近的会话。";
 "status.opened_last_session" = "已打开最近的会话。";
-"toolbar.open_recent_session" = "打开最近会话";
 /* Added from en fallback */
 "adjustments.sharpen_detail" = "锐化细节";
 "adjustments.sharpen_masking" = "锐化蒙版";
 "compare.blink_interval" = "闪烁间隔";
-"inspector.copy_path" = "复制路径";
 "light.auto_tone" = "自动色调";
 "status.auto_light_applied" = "已应用自动色调。";
 "status.auto_light_failed" = "自动色调失败。";
@@ -317,3 +271,56 @@
 "optics.lens_profile_estimate" = "估计桶形、暗角与色边校正（滑块可叠加）。";
 "tone_curve.channel.label" = "通道";
 "tone_curve.reset_rgb" = "重置 RGB 曲线";
+
+"welcome.title" = "并排比较图片";
+"welcome.message" = "将 2 到 6 张照片拖到这里，或从 Mac 上打开。支持 JPEG、PNG、HEIC 和大多数相机 RAW 文件。";
+"welcome.recent" = "最近的会话";
+"menu.open_images" = "打开图片…";
+"menu.open_session" = "打开会话…";
+"menu.save_session" = "存储会话…";
+"menu.open_recent" = "打开最近使用";
+"menu.export" = "导出比较结果…";
+"menu.compare" = "比较";
+"toolbar.layout" = "布局";
+"toolbar.session" = "会话";
+"toolbar.link" = "图片同步移动";
+"toolbar.info" = "图片信息";
+"compare.short.normal" = "并排";
+"compare.short.wipe" = "擦除";
+"compare.short.blink" = "闪烁";
+"compare.short.absoluteDifference" = "差异";
+"compare.short.deltaE" = "ΔE";
+"compare.short.lumaOnly" = "亮度";
+"compare.short.clippingOverlay" = "溢出";
+"compare.short.falseColor" = "伪彩色";
+"compare.short.edgeMap" = "边缘";
+"compare.short.noiseEmphasis" = "噪点";
+"compare.needs_two_panes" = "切换到 2 窗格布局后可使用此视图。";
+"compare.swap" = "交换图片 1 和 2";
+"compare.next_mode" = "下一个比较模式";
+"compare.previous_mode" = "上一个比较模式";
+"pane.drop_hint" = "将图片拖到这里";
+"pane.choose_image" = "选择图片…";
+"pane.actions" = "图片操作";
+"pane.replace" = "替换图片…";
+"pane.reveal" = "在访达中显示";
+"pane.copy_path" = "复制路径";
+"pane.remove" = "从比较中移除";
+"inspector.tab.adjust" = "调整";
+"inspector.tab.info" = "信息";
+"adjustments.show_original" = "显示原图";
+"adjustments.reset_all" = "还原所有调整";
+"presets.menu" = "预设";
+"presets.save_as" = "存储为预设…";
+"presets.delete_menu" = "删除预设";
+"presets.copy_all" = "拷贝所有调整";
+"presets.paste_all" = "粘贴调整";
+"section.options" = "分区选项";
+"section.enabled" = "应用此分区";
+"section.reset" = "还原此分区";
+"slider.reset_hint" = "双击可还原";
+"histogram.clip.toggle_hint" = "点按可在图片中标出溢出区域。";
+"histogram.options" = "直方图选项";
+"zoom.fit" = "适合窗口";
+"common.cancel" = "取消";
+"common.save" = "存储";

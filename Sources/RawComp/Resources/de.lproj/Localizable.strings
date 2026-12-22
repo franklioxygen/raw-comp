@@ -9,32 +9,25 @@
 "inspector.pipeline.raw_preview" = "RAW / Vorschau";
 "inspector.pipeline.standard" = "Standard-Pipeline";
 "inspector.zoom" = "Vergrößerung";
-"inspector.rotation" = "Drehung";
 "inspector.exif" = "EXIF-Metadaten";
-"top_info.title" = "Obere Infoleiste";
+"top_info.title" = "Über dem Bild";
 "top_info.pane" = "Feld";
 "picker.all" = "Alle";
 "picker.clear" = "Leeren";
 "inspector.empty" = "Wählen Sie ein Feld mit einem Bild aus, um Dateidetails und den Ansichtsstatus anzuzeigen.";
 
-"adjustments.title" = "Vergleichsanpassungen";
-"adjustments.subtitle" = "Gilt für alle geladenen Bildbereiche.";
 "adjustments.exposure" = "Belichtung";
 "adjustments.brightness" = "Helligkeit";
 "adjustments.contrast" = "Kontrast";
 "adjustments.saturation" = "Sättigung";
-"adjustments.detail" = "Details";
 "adjustments.status.neutral" = "Neutralwerte";
 "adjustments.status.active" = "Aktiv";
 
-"settings.title" = "Erweiterte Einstellungen";
 "settings.appearance" = "Erscheinungsbild";
 "settings.language" = "Sprache";
 "settings.autoupdate" = "Automatische Update-Prüfung";
-"settings.manual_update" = "Manuelles Update";
 "settings.check_updates" = "Nach Updates suchen…";
 "settings.software_version" = "Softwareversion";
-"settings.footer.available" = "Änderungen an Thema und Sprache werden sofort angewendet. Die Sprachauswahl wird verwendet, wenn lokalisierte Ressourcen verfügbar sind.";
 "settings.footer.unavailable" = "Update-Steuerelemente sind nicht verfügbar, weil Sparkle für diesen Build nicht konfiguriert ist.";
 "settings.version" = "Version %@ (Build %@)";
 "settings.theme.system" = "Systemdarstellung";
@@ -62,13 +55,11 @@
 "toolbar.actual_pixels" = "Originalgröße";
 "toolbar.rotate_left" = "Nach links drehen";
 "toolbar.rotate_right" = "Nach rechts drehen";
-"toolbar.advanced_settings" = "Erweiterte Einstellungen";
 "toolbar.hide_inspector" = "Inspektor ausblenden";
 "toolbar.show_inspector" = "Inspektor anzeigen";
 
 "error.unreadable_file" = "%@ konnte nicht gelesen werden.";
-"error.no_decoder" = "Kein verfügbarer Decoder konnte %@ öffnen.";
-"error.quicklook_failed" = "Quick Look konnte keine Vorschau für %@ erzeugen.";
+"error.no_decoder" = "„%@“ kann nicht geöffnet werden. Die Datei ist möglicherweise beschädigt oder ihr Format wird auf diesem Mac nicht unterstützt.";
 
 "exif.camera_make" = "Kamerahersteller";
 "exif.camera_model" = "Kameramodell";
@@ -90,7 +81,6 @@
 
 "format.ev" = "%.2f LW";
 "format.percent" = "%d %%";
-"format.degrees" = "%d Grad";
 "format.aperture" = "Blende f/%@";
 "format.focal_length" = "Brennweite %@ mm";
 "format.bias_ev" = "%@ LW";
@@ -98,7 +88,6 @@
 "format.zero_seconds" = "0 Sek.";
 "format.fraction_seconds" = "1/%d Sek.";
 "format.seconds" = "%@ Sek.";
-"format.iso" = "Empfindlichkeit ISO %@";
 
 "canvas.placeholder" = "Laden Sie ein Bild, um den Vergleich zu beginnen.";
 
@@ -106,13 +95,8 @@
 "pane.state.loading" = "Lädt";
 "pane.state.ready" = "Bereit";
 "pane.title" = "Bereich %d";
-"pane.empty_description" = "Laden Sie ein Standardbild oder eine RAW-Datei, um den Vergleich zu beginnen.";
-"pane.load_image" = "Bild laden";
 
 "common.unknown" = "Unbekannt";
-"common.not_available" = "k. A.";
-"common.reset" = "Zurücksetzen";
-"common.done" = "Fertig";
 
 "layout.title" = "%d-fach";
 
@@ -129,7 +113,6 @@
 /* Added from en fallback */
 "adjustments.aspect_lock" = "Seitenverhältnis sperren";
 "adjustments.blacks" = "Schwarzwert";
-"adjustments.bypass" = "Alle umgehen";
 "adjustments.bypass_hold_hint" = "\\ gedrückt halten für Originalvorschau.";
 "adjustments.chromatic_aberration" = "Chromatische Aberration";
 "adjustments.clarity" = "Klarheit";
@@ -192,13 +175,11 @@
 "compare.mode.label" = "Vergleichsmodus";
 "compare.mode.lumaOnly" = "Nur Luma";
 "compare.mode.noiseEmphasis" = "Rauschen betonen";
-"compare.mode.normal" = "Standard";
+"compare.mode.normal" = "Nebeneinander";
 "compare.mode.wipe" = "Wischen";
 "compare.reference.0" = "Bereich 1 (Referenz)";
 "compare.reference.1" = "Bereich 2 (Referenz)";
 "compare.reference.label" = "Referenz";
-"compare.wipe_drag_hint" = "Teiler in der Vergleichsansicht ziehen oder den Schieberegler nutzen.";
-"compare.wipe_position" = "Wischposition";
 "export.default_filename" = "Vergleich.png";
 "export.save_panel_message" = "Aktuelles Vergleichsraster als PNG oder TIFF exportieren.";
 "geometry.crop_hint" = "Option ziehen, um den Zuschnitt im aktiven Bereich zu setzen.";
@@ -208,24 +189,13 @@
 "histogram.display.label" = "Anzeige";
 "histogram.display.luma" = "Luminanz";
 "histogram.display.rgb" = "RGB-Kanäle";
-"histogram.profile" = "Profil";
 "histogram.readout.delta_e" = "Farbabweichung ΔE";
-"histogram.readout.empty" = "Bewege den Cursor über ein Bild.";
-"histogram.readout.luma" = "Luminanz";
-"histogram.readout.position" = "Koordinaten";
-"histogram.readout.rgb" = "RGB-Werte";
+"histogram.readout.empty" = "Bewege den Zeiger über ein Bild, um Pixelwerte abzulesen.";
 "histogram.sample.1x1" = "1×1 Pixel";
 "histogram.sample.3x3" = "3×3 Pixel";
 "histogram.sample.5x5" = "5×5 Pixel";
 "histogram.sample.label" = "Probe";
 "inspector.badge.active" = "Aktiv";
-"inspector.compare_mode" = "Vergleichsmodus";
-"inspector.crop_rect" = "Zuschnitt";
-"inspector.geometry_flip" = "Spiegeln";
-"inspector.geometry_flip.both" = "Beide";
-"inspector.geometry_flip.horizontal" = "Horizontal spiegeln";
-"inspector.geometry_flip.vertical" = "Vertikal spiegeln";
-"inspector.geometry_rotate" = "Drehung";
 "inspector.path" = "Pfad";
 "inspector.section.blackAndWhite" = "Schwarzweiß";
 "inspector.section.color" = "Farbe";
@@ -239,18 +209,11 @@
 "inspector.section.optics" = "Optik";
 "inspector.section.presence" = "Präsenz / Details";
 "inspector.section.toneCurve" = "Tonkurve";
-"optics.flat_field_note" = "Kalibriertes Flatfield für einen späteren RAW-Workflow vorgesehen.";
 "optics.no_lens_profile" = "Objektivprofil-Steuerung erfordert Objektiv-EXIF.";
-"presets.copy" = "Kopieren";
-"presets.default" = "Standard";
-"presets.delete" = "%@ löschen";
-"presets.load_label" = "Voreinstellung laden";
 "presets.name_placeholder" = "Voreinstellungsname";
-"presets.paste" = "Einfügen";
 "presets.save" = "Voreinstellung speichern";
 "section.copy" = "Abschnitt kopieren";
 "section.paste" = "Abschnitt einfügen";
-"session.default_filename" = "Vergleich.rawcomp";
 "session.open_panel_message" = "Eine RawComp-Vergleichssitzung öffnen.";
 "session.save_panel_message" = "Layout, Bereiche und Einstellungen speichern.";
 "status.adjustments_copied" = "Vergleichseinstellungen kopiert.";
@@ -260,7 +223,6 @@
 "status.export_failed" = "Export fehlgeschlagen.";
 "status.export_no_images" = "Keine Bilder zum Exportieren geladen.";
 "status.export_saved" = "Vergleich exportiert.";
-"status.preset_default_loaded" = "Standard-Voreinstellung geladen.";
 "status.preset_loaded" = "Voreinstellung geladen.";
 "status.preset_saved" = "Voreinstellung gespeichert.";
 "status.section_copied" = "Abschnitt kopiert.";
@@ -279,26 +241,18 @@
 "tone_curve.reset_master" = "Master zurücksetzen";
 "toolbar.clear_recent_sessions" = "Letzte Sitzungen löschen";
 "toolbar.export_comparison" = "Vergleich exportieren";
-"toolbar.open_session" = "Sitzung öffnen…";
-"toolbar.save_session" = "Sitzung speichern…";
 "toolbar.session_menu" = "Sitzung";
 /* Added from en fallback */
 "color.auto_balance" = "Auto-Balance";
 "color.reset_basic" = "Basis zurücksetzen";
-"histogram.readout.active" = "Aktiv";
-"histogram.readout.reference" = "Referenz";
-"settings.export_labels" = "Bereichsbeschriftungen im Export";
 "settings.open_last_session" = "Letzte Sitzung beim Start öffnen";
 "status.auto_balance_applied" = "Automatische Farbbalance angewendet.";
 "status.auto_balance_failed" = "Automatische Farbbalance fehlgeschlagen.";
-"status.no_recent_session" = "Keine letzte Sitzung.";
 "status.opened_last_session" = "Letzte Sitzung geöffnet.";
-"toolbar.open_recent_session" = "Letzte Sitzung öffnen";
 /* Added from en fallback */
 "adjustments.sharpen_detail" = "Schärfen-Detail";
 "adjustments.sharpen_masking" = "Schärfen-Maskierung";
 "compare.blink_interval" = "Blinkintervall";
-"inspector.copy_path" = "Pfad kopieren";
 "light.auto_tone" = "Auto-Ton";
 "status.auto_light_applied" = "Automatischer Ton angewendet.";
 "status.auto_light_failed" = "Automatischer Ton fehlgeschlagen.";
@@ -317,3 +271,56 @@
 "inspector.section.reset_option_hint" = "Option+Zurücksetzen aktiviert den Abschnitt wieder.";
 "optics.lens_profile_estimate" = "Schätzt Verzeichnung, Vignettierung und Farbsäume (Schieberegler addieren).";
 "tone_curve.channel.label" = "Kanal";
+
+"welcome.title" = "Bilder nebeneinander vergleichen";
+"welcome.message" = "Lege 2 bis 6 Fotos hier ab oder öffne sie von deinem Mac. JPEG, PNG, HEIC und die meisten RAW-Dateien werden unterstützt.";
+"welcome.recent" = "Letzte Sitzungen";
+"menu.open_images" = "Bilder öffnen …";
+"menu.open_session" = "Sitzung öffnen …";
+"menu.save_session" = "Sitzung sichern …";
+"menu.open_recent" = "Benutzte Sitzungen";
+"menu.export" = "Vergleich exportieren …";
+"menu.compare" = "Vergleichen";
+"toolbar.layout" = "Anordnung";
+"toolbar.session" = "Sitzung";
+"toolbar.link" = "Bilder gemeinsam bewegen";
+"toolbar.info" = "Bildinformationen";
+"compare.short.normal" = "Nebeneinander";
+"compare.short.wipe" = "Wischen";
+"compare.short.blink" = "Blinken";
+"compare.short.absoluteDifference" = "Differenz";
+"compare.short.deltaE" = "ΔE";
+"compare.short.lumaOnly" = "Helligkeit";
+"compare.short.clippingOverlay" = "Beschnitt";
+"compare.short.falseColor" = "Falschfarben";
+"compare.short.edgeMap" = "Kanten";
+"compare.short.noiseEmphasis" = "Rauschen";
+"compare.needs_two_panes" = "Für diese Ansicht zur Anordnung mit 2 Bildern wechseln.";
+"compare.swap" = "Bilder 1 und 2 tauschen";
+"compare.next_mode" = "Nächster Vergleichsmodus";
+"compare.previous_mode" = "Vorheriger Vergleichsmodus";
+"pane.drop_hint" = "Bild hier ablegen";
+"pane.choose_image" = "Bild auswählen …";
+"pane.actions" = "Bildaktionen";
+"pane.replace" = "Bild ersetzen …";
+"pane.reveal" = "Im Finder zeigen";
+"pane.copy_path" = "Pfad kopieren";
+"pane.remove" = "Aus Vergleich entfernen";
+"inspector.tab.adjust" = "Anpassen";
+"inspector.tab.info" = "Infos";
+"adjustments.show_original" = "Original zeigen";
+"adjustments.reset_all" = "Alle Anpassungen zurücksetzen";
+"presets.menu" = "Vorgaben";
+"presets.save_as" = "Als Vorgabe sichern …";
+"presets.delete_menu" = "Vorgabe löschen";
+"presets.copy_all" = "Alle Anpassungen kopieren";
+"presets.paste_all" = "Anpassungen einsetzen";
+"section.options" = "Bereichsoptionen";
+"section.enabled" = "Diesen Bereich anwenden";
+"section.reset" = "Bereich zurücksetzen";
+"slider.reset_hint" = "Zum Zurücksetzen doppelklicken";
+"histogram.clip.toggle_hint" = "Klicken, um beschnittene Bereiche in den Bildern zu markieren.";
+"histogram.options" = "Histogrammoptionen";
+"zoom.fit" = "Einpassen";
+"common.cancel" = "Abbrechen";
+"common.save" = "Sichern";

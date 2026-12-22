@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import os
 @preconcurrency import QuickLookThumbnailing
 
 struct DecodedRaster: Sendable {
@@ -157,11 +158,11 @@ actor ImageDecodeRenderer {
                 }
 
                 if let error {
-                    continuation.resume(throwing: error)
-                    return
+                    // Quick Look's own message ("QLThumbnailErrorDomain error 0") says nothing to the user.
+                    Logger(subsystem: "com.rawcomp.app", category: "decode")
+                        .error("Quick Look preview failed: \(error.localizedDescription, privacy: .public)")
                 }
-
-                continuation.resume(throwing: ImageLoadError.quickLookFailed(url))
+                continuation.resume(throwing: ImageLoadError.noDecoder(url))
             }
         }
     }

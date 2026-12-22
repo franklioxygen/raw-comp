@@ -42,7 +42,7 @@ What works well now:
 - Histogram, clipping indicators, and cursor readout
 - Compare modes including difference, wipe, and blink (2-up layout)
 - Session save/open with multi-pane layout restoration, and comparison export from the current viewport
-- Metadata inspection and 8 UI languages
+- Metadata inspection and 9 UI languages
 
 What is still planned (see [product spec](documents/rawcomp-product-spec.md)):
 
@@ -90,13 +90,26 @@ You can also open `Package.swift` in Xcode and run the app there.
 ## Basic Workflow
 
 1. Launch RawComp.
-2. Click `Open` to load images, or drag a file onto a pane.
-3. Choose a layout: `2 Up`, `3 Up`, `4 Up`, or `6 Up`.
-4. Switch between `Free` and `Synced` link mode depending on whether you want panes to move together.
-5. Use zoom, fit, `100%`, and rotate controls from the toolbar.
-6. Use `Mark Region` to capture the current visible area as a synchronized highlight region.
-7. Expand inspector sections (Light, Color, Compare Modes, etc.) and drag sliders to amplify subtle differences.
+2. Drop your images into the window, or choose `Open Images…` (`⌘O`). Several files fill the panes in order; one more file goes to the next free pane.
+3. Pick the 2, 3, 4, or 6 pane layout in the toolbar.
+4. Choose how to compare in the bar above the images: side by side, wipe, blink, difference, or ΔE (2-pane layout), or luma, clipping, false color, edges, and noise. In wipe mode, drag the divider in the image.
+5. Zoom, fit, and rotate from the status bar below the images. The link button in the toolbar decides whether all images move together.
+6. Use the mark-region button to capture the current visible area as a synchronized highlight region.
+7. Use the `Adjust` tab of the inspector to amplify subtle differences, and `Info` for file details. Hold `\` to see the originals.
 8. Save a `.rawcomp` session when you want to restore the same pane layout later, or export the grid from the toolbar when you need to share the current zoomed view.
+
+### Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `⌘O` / `⇧⌘O` | Open images / session |
+| `⌘S` / `⇧⌘E` | Save session / export comparison |
+| `⌘+` / `⌘-` / `⌘0` / `⌘1` | Zoom in / zoom out / fit / 100% |
+| `⌘[` / `⌘]` | Rotate left / right |
+| `⇧⌘[` / `⇧⌘]` | Previous / next compare mode |
+| `⌥⌘2` `3` `4` `6` | Pane layout |
+| `⌘L` / `⌥⌘I` | Move images together / show the inspector |
+| Hold `\` | Show the original images |
 
 ## Why Shared Adjustments Matter
 
@@ -116,7 +129,7 @@ The shared adjustment controls let you push every image in the same way, so the 
 - Optics: lens profile correction, distortion amount, vignetting amount, chromatic aberration removal, flat-field correction
 - Geometry: fine rotate, horizontal flip, vertical flip, crop aspect lock, crop overlay, crop rectangle
 - Compare Modes: normal, luma only, clipping overlay, false color, edge map, noise emphasis, absolute difference, Delta E, blink, wipe
-- Compare Mode Settings: reference pane, analysis gain, wipe position, blink interval
+- Compare Mode Settings: analysis gain, wipe position, blink interval
 
 ## Development
 

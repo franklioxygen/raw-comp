@@ -159,6 +159,31 @@ final class WorkspaceStore {
         Array(panes.prefix(layout.paneCount))
     }
 
+    /// Difference, Delta E, wipe and blink put both images into one picture, so the grid shows that
+    /// picture once, at full size, instead of repeating it in both panes.
+    var isCombinedView: Bool {
+        layout == .two
+            && activeCompareMode.requiresTwoPanes
+            && visiblePanes.allSatisfy { $0.loadedImage != nil }
+    }
+
+    /// The panes the grid shows.
+    var displayedPanes: [ImagePaneState] {
+        guard isCombinedView else {
+            return visiblePanes
+        }
+        return Array(visiblePanes.filter(isSelected).prefix(1))
+    }
+
+    var hasLoadedImages: Bool {
+        visiblePanes.contains { $0.loadedImage != nil }
+    }
+
+    /// Nothing is loaded, loading or failed: there is only something to open.
+    var isWorkspaceEmpty: Bool {
+        visiblePanes.allSatisfy { $0.loadedImage == nil && $0.loadState == .empty }
+    }
+
     var activePane: ImagePaneState? {
         if let activePaneID {
             return panes.first(where: { $0.id == activePaneID })
@@ -217,9 +242,18 @@ final class WorkspaceStore {
             return
         }
 
-        if normalizedURLs.count == 1, let activePane, visiblePanes.contains(where: { $0.id == activePane.id }) {
-            load(url: normalizedURLs[0], into: activePane)
+        if normalizedURLs.count == 1 {
+            // Fill a free pane before replacing an image that is already being compared.
+            let selected = visiblePanes.first(where: isSelected)
+            let free = selected?.loadedImage == nil ? selected : visiblePanes.first { $0.loadedImage == nil }
+            if let pane = free ?? selected ?? visiblePanes.first {
+                load(url: normalizedURLs[0], into: pane)
+            }
             return
+        }
+
+        if normalizedURLs.count > layout.paneCount {
+            layout = ComparisonLayout.bestFit(forPaneCount: normalizedURLs.count)
         }
 
         let targets = Array(visiblePanes.prefix(normalizedURLs.count))
@@ -233,25 +267,79 @@ final class WorkspaceStore {
     }
 
     func loadDroppedItemProviders(_ providers: [NSItemProvider], into paneID: UUID) -> Bool {
-        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else {
+        let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard !files.isEmpty else {
             return false
         }
 
-        provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { [weak self] data, _ in
-            guard
-                let self,
-                let data,
-                let url = URL(dataRepresentation: data, relativeTo: nil)
-            else {
-                return
+        Task { @MainActor [weak self] in
+            var urls: [URL] = []
+            for provider in files {
+                if let url = await Self.fileURL(from: provider) {
+                    urls.append(url)
+                }
             }
+            self?.importDroppedFiles(urls, into: paneID)
+        }
+        return true
+    }
 
-            Task { @MainActor in
-                self.importImages(urls: [url], replacing: paneID)
+    /// One file goes to the pane it was dropped on; several files fill the panes in order.
+    func importDroppedFiles(_ urls: [URL], into paneID: UUID?) {
+        if let session = urls.first, urls.count == 1, session.pathExtension.lowercased() == RawCompSessionFile.preferredExtension {
+            loadSession(from: session)
+            return
+        }
+        importImages(urls: urls, replacing: urls.count == 1 ? paneID : nil)
+    }
+
+    private static func fileURL(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+                continuation.resume(returning: data.flatMap { URL(dataRepresentation: $0, relativeTo: nil) })
             }
         }
+    }
 
-        return true
+    func removeImage(from paneID: UUID) {
+        guard let pane = panes.first(where: { $0.id == paneID }) else {
+            return
+        }
+
+        pane.loadToken = UUID()
+        pane.loadedImage = nil
+        pane.renderedCGImage = nil
+        pane.loadState = .empty
+        pane.viewport = ViewportState()
+        adjustedImageCache.removeValue(forKey: pane.id)
+        if isSelected(pane) {
+            activeHistogram = nil
+        }
+        clearPixelReadout()
+        if isWorkspaceEmpty {
+            statusMessage = L10n.string("status.open_images")
+        }
+        requestRender()
+        scheduleWorkspaceSnapshotSave()
+    }
+
+    func swapFirstTwoPanes() {
+        let (first, second) = (panes[0], panes[1])
+        guard first.loadedImage != nil, second.loadedImage != nil else {
+            return
+        }
+
+        (first.loadedImage, second.loadedImage) = (second.loadedImage, first.loadedImage)
+        (first.viewport, second.viewport) = (second.viewport, first.viewport)
+        for pane in [first, second] {
+            pane.loadToken = UUID()
+            pane.loadState = .ready
+            pane.renderedCGImage = nil
+            adjustedImageCache.removeValue(forKey: pane.id)
+        }
+        clearPixelReadout()
+        requestRender()
+        scheduleWorkspaceSnapshotSave()
     }
 
     func updateViewport(from paneID: UUID, viewport: ViewportState) {
@@ -305,6 +393,13 @@ final class WorkspaceStore {
         }
     }
 
+    func setZoomScale(_ scale: CGFloat) {
+        mutateActiveViewport { viewport in
+            viewport.zoomMode = .manual
+            viewport.zoomScale = scale
+        }
+    }
+
     func rotateLeft() {
         mutateActiveViewport { viewport in
             viewport.rotationQuarterTurns -= 1
@@ -343,7 +438,7 @@ final class WorkspaceStore {
             return
         }
         next[keyPath: keyPath] = value
-        commitAdjustments(next)
+        commitEdit(next)
     }
 
     func updateAdjustmentFlag(_ keyPath: WritableKeyPath<ComparisonAdjustments, Bool>, to value: Bool) {
@@ -352,12 +447,24 @@ final class WorkspaceStore {
             return
         }
         next[keyPath: keyPath] = value
-        commitAdjustments(next)
+        commitEdit(next)
     }
 
     func mutateAdjustments(_ transform: (inout ComparisonAdjustments) -> Void) {
         var next = latestAdjustments
         transform(&next)
+        commitEdit(next)
+    }
+
+    /// Commits a change made with a control. Moving a control of a section that is switched off
+    /// switches the section on; otherwise the control would appear to do nothing.
+    private func commitEdit(_ edited: ComparisonAdjustments) {
+        var next = edited
+        let current = latestAdjustments
+        for section in AdjustmentSectionID.allCases
+        where next.sectionIsActive(section) && next.sectionDiffers(section, from: current) {
+            next.inspector.enabledSections.insert(section)
+        }
         commitAdjustments(next)
     }
 
@@ -368,6 +475,8 @@ final class WorkspaceStore {
     func resetAllAdjustments() {
         var next = latestAdjustments
         next.resetAllAdjustments()
+        // The compare mode is a way of looking at the images, not an adjustment to undo.
+        next.compareMode = latestAdjustments.compareMode
         commitAdjustments(next)
     }
 
@@ -381,12 +490,6 @@ final class WorkspaceStore {
                 next.inspector.enabledSections = InspectorPresentationState.default.enabledSections
             }
         }
-        commitAdjustments(next)
-    }
-
-    func resetControl(_ keyPath: WritableKeyPath<ComparisonAdjustments, Double>) {
-        var next = latestAdjustments
-        next[keyPath: keyPath] = ComparisonAdjustments.neutral[keyPath: keyPath]
         commitAdjustments(next)
     }
 
@@ -428,7 +531,7 @@ final class WorkspaceStore {
         if enabled, next.compareMode.mode == .lumaOnly {
             next.compareMode.mode = .normal
         }
-        commitAdjustments(next)
+        commitEdit(next)
     }
 
     func setCompareMode(_ mode: CompareMode) {
@@ -440,15 +543,44 @@ final class WorkspaceStore {
             return
         }
         next.compareMode.mode = mode
+        next.inspector.enabledSections.insert(.compareMode)
         commitAdjustments(next)
         updateBlinkTimer()
         remindActualPixelsIfNeeded(for: mode)
     }
 
+    func canUseCompareMode(_ mode: CompareMode) -> Bool {
+        CompareMode.cases(for: layout).contains(mode)
+            && (mode != .lumaOnly || !adjustments.blackAndWhite.monochromeCompare)
+    }
+
+    /// Moves to the next or previous usable compare mode, in the order of the compare bar.
+    func stepCompareMode(by offset: Int) {
+        let modes = (CompareMode.imageComparisons + CompareMode.analysisViews).filter(canUseCompareMode)
+        let current = modes.firstIndex(of: activeCompareMode) ?? 0
+        setCompareMode(modes[(current + offset + modes.count) % modes.count])
+    }
+
+    var linksPanes: Bool {
+        get { linkMode == .synced }
+        set { linkMode = newValue ? .synced : .unlinked }
+    }
+
+    var showsHighlightRegion: Bool {
+        get { highlightRect != nil }
+        set {
+            if newValue {
+                captureHighlightFromActivePane()
+            } else {
+                clearHighlight()
+            }
+        }
+    }
+
     func setNoiseEmphasisPreview(_ enabled: Bool) {
         var next = latestAdjustments
         next.noise.noiseEmphasisPreview = enabled
-        commitAdjustments(next)
+        commitEdit(next)
         if enabled {
             remindActualPixelsIfNeeded(for: .noiseEmphasis)
         }
@@ -492,7 +624,7 @@ final class WorkspaceStore {
     }
 
     /// The compare mode in effect, taking the section's enable switch into account.
-    private var activeCompareMode: CompareMode {
+    var activeCompareMode: CompareMode {
         adjustments.inspector.enabledSections.contains(.compareMode) ? adjustments.compareMode.mode : .normal
     }
 
@@ -537,13 +669,6 @@ final class WorkspaceStore {
         var next = latestAdjustments
         next.compareMode.wipePosition = min(max(position, 0), 1)
         commitAdjustments(next)
-    }
-
-    func loadDefaultAdjustmentPreset() {
-        var next = ComparisonAdjustments()
-        next.inspector = latestAdjustments.inspector
-        commitAdjustments(next)
-        statusMessage = L10n.string("status.preset_default_loaded")
     }
 
     func copySectionAdjustments(_ section: AdjustmentSectionID) {
@@ -642,8 +767,17 @@ final class WorkspaceStore {
         reloadRecentSessions()
     }
 
+    /// With two images side by side, the readout shows both of them and their Delta E.
     var showsTwoPaneDeltaReadout: Bool {
-        layout == .two && (activeCompareMode == .deltaE || activeCompareMode == .absoluteDifference)
+        readoutReferencePane != nil
+    }
+
+    /// The image the selected one is measured against.
+    private var readoutReferencePane: ImagePaneState? {
+        guard layout == .two, visiblePanes.allSatisfy({ $0.loadedImage != nil }) else {
+            return nil
+        }
+        return visiblePanes.first { !isSelected($0) }
     }
 
     var showTopInfoBar: Bool {
@@ -765,7 +899,7 @@ final class WorkspaceStore {
     func setToneCurvePreset(_ preset: ToneCurvePreset, channel: ToneCurveChannel) {
         var next = latestAdjustments
         next.toneCurve.setPreset(preset, for: channel)
-        commitAdjustments(next)
+        commitEdit(next)
     }
 
     func setToneCurveCustomPoints(_ points: ToneCurvePoints, channel: ToneCurveChannel) {
@@ -778,7 +912,7 @@ final class WorkspaceStore {
         } else {
             next.toneCurve.setCustomPoints(stored, for: channel)
         }
-        commitAdjustments(next)
+        commitEdit(next)
     }
 
     func resetToneCurveMaster() {
@@ -807,7 +941,8 @@ final class WorkspaceStore {
 
     func exportComparisonToFile() {
         var loaded: [ComparisonExportRenderer.Pane] = []
-        for pane in visiblePanes {
+        let combined = isCombinedView
+        for pane in displayedPanes {
             guard let image = displayCGImage(for: pane) ?? pane.loadedImage?.cgImage else {
                 continue
             }
@@ -815,8 +950,10 @@ final class WorkspaceStore {
             let metadata = pane.loadedImage?.metadata
             loaded.append(
                 ComparisonExportRenderer.Pane(
-                    title: pane.title,
-                    topInfoLines: topInfoLines(for: pane),
+                    title: combined ? combinedTitle : pane.title,
+                    topInfoLines: combined && showTopInfoBar
+                        ? [combinedTitle, L10n.string(activeCompareMode.titleKey)]
+                        : topInfoLines(for: pane),
                     image: ComparisonExportViewportRenderer.renderVisibleImage(image, viewport: pane.viewport) ?? image,
                     exifSummary: metadata.flatMap { exifSummary(for: $0) }
                 )
@@ -831,7 +968,7 @@ final class WorkspaceStore {
         guard
             let composite = ComparisonExportRenderer.renderGrid(
                 panes: loaded,
-                columns: layout.columnCount,
+                columns: combined ? 1 : layout.columnCount,
                 canvasSize: comparisonCanvasSize,
                 spacing: 0,
                 includeLabels: false,
@@ -867,6 +1004,11 @@ final class WorkspaceStore {
             : L10n.string("status.export_failed")
     }
 
+    /// Names both images of a combined picture, in the order they appear.
+    private var combinedTitle: String {
+        visiblePanes.map(\.title).joined(separator: " | ")
+    }
+
     func toggleInspector() {
         showInspector.toggle()
     }
@@ -885,17 +1027,8 @@ final class WorkspaceStore {
         var next = latestAdjustments
         next.color.temperature = estimate.temperature
         next.color.tint = estimate.tint
-        commitAdjustments(next)
+        commitEdit(next)
         statusMessage = L10n.string("status.auto_balance_applied")
-    }
-
-    func openMostRecentSession() {
-        guard let url = recentSessions.first else {
-            statusMessage = L10n.string("status.no_recent_session")
-            return
-        }
-
-        loadSession(from: url)
     }
 
     func tryOpenLastSessionOnLaunch() {
@@ -940,12 +1073,12 @@ final class WorkspaceStore {
         var next = latestAdjustments
         next.light.exposureEV = estimate.exposureEV
         next.light.gamma = estimate.gamma
-        commitAdjustments(next)
+        commitEdit(next)
         statusMessage = L10n.string("status.auto_light_applied")
     }
 
-    func copyActivePanePathToPasteboard() {
-        guard let path = activePane?.loadedImage?.url.path else {
+    func copyPathToPasteboard(of pane: ImagePaneState) {
+        guard let path = pane.loadedImage?.url.path else {
             statusMessage = L10n.string("status.copy_path_failed")
             return
         }
@@ -956,12 +1089,7 @@ final class WorkspaceStore {
     }
 
     var histogramReferenceLabel: String? {
-        guard showsTwoPaneDeltaReadout, visiblePanes.count >= 2 else {
-            return nil
-        }
-
-        let index = adjustments.compareMode.referencePane == .first ? 0 : 1
-        return visiblePanes[index].title
+        readoutReferencePane?.title
     }
 
     func updatePixelReadout(normalizedPoint: CGPoint, from paneID: UUID) {
@@ -983,12 +1111,11 @@ final class WorkspaceStore {
             sampleSize: adjustments.inspector.pixelSampleSize
         )
 
-        guard showsTwoPaneDeltaReadout, visiblePanes.count >= 2 else {
+        guard let referencePane = readoutReferencePane else {
             publishPixelReadoutState(active: activeReadout, reference: nil, deltaE: nil)
             return
         }
 
-        let referencePane = visiblePanes[adjustments.compareMode.referencePane == .first ? 0 : 1]
         guard let referenceImage = adjustedImageCache[referencePane.id] ?? referencePane.loadedImage?.cgImage else {
             publishPixelReadoutState(active: activeReadout, reference: nil, deltaE: nil)
             return
@@ -1367,7 +1494,7 @@ final class WorkspaceStore {
     }
 
     @discardableResult
-    private func loadSession(from url: URL) -> Bool {
+    func loadSession(from url: URL) -> Bool {
         do {
             let data = try Data(contentsOf: url)
             let raw = try JSONDecoder().decode(ComparisonSessionDocument.self, from: data)

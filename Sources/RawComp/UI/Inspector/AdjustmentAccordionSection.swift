@@ -1,17 +1,20 @@
 import SwiftUI
 
+/// One group of adjustments. At rest it is just its name; a dot marks groups that change the
+/// images, and the rarely used actions live in a menu.
 struct AdjustmentAccordionSection<Content: View>: View {
     let section: AdjustmentSectionID
     let isExpanded: Bool
     let isEnabled: Bool
-    let showsEnableToggle: Bool
     let isActive: Bool
     let onToggleExpanded: () -> Void
     let onToggleEnabled: () -> Void
     let onReset: () -> Void
-    var onCopySection: (() -> Void)?
-    var onPasteSection: (() -> Void)?
+    let onCopySection: () -> Void
+    let onPasteSection: () -> Void
     @ViewBuilder var content: () -> Content
+
+    @State private var isHovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,117 +24,90 @@ struct AdjustmentAccordionSection<Content: View>: View {
                 VStack(alignment: .leading, spacing: 10) {
                     content()
                 }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 12)
-                .padding(.top, 4)
-                .opacity(isEnabled ? 1 : 0.45)
-                .allowsHitTesting(isEnabled)
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+                .padding(.bottom, 14)
+                .opacity(isActive && !isEnabled ? 0.5 : 1)
             }
+
+            Divider()
         }
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.28))
-        )
+        .onHover { isHovering = $0 }
+        .contextMenu {
+            menuItems
+        }
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 2) {
             Button(action: onToggleExpanded) {
-                HStack(spacing: 6) {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.caption.weight(.semibold))
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.bold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 12)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .frame(width: 10)
 
                     L10n.text(section.titleKey)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .font(.body.weight(.medium))
 
                     if isActive {
-                        Text(L10n.string("inspector.badge.active"))
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.accentColor.opacity(0.18))
-                            .clipShape(Capsule())
+                        Circle()
+                            .fill(isEnabled ? Color.accentColor : Color.secondary)
+                            .frame(width: 6, height: 6)
                     }
 
                     Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityValue(isActive ? L10n.string("inspector.badge.active") : "")
 
-            if showsEnableToggle {
-                Toggle(
-                    "",
-                    isOn: Binding(
-                        get: { isEnabled },
-                        set: { newValue in
-                            guard newValue != isEnabled else {
-                                return
-                            }
-                            Task { @MainActor in
-                                onToggleEnabled()
-                            }
-                        }
-                    )
-                )
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .labelsHidden()
-            }
-
-            if showsEnableToggle {
-                Button(action: { onCopySection?() }) {
-                    Image(systemName: "doc.on.doc")
+            if isActive {
+                Button(action: onToggleEnabled) {
+                    Image(systemName: isEnabled ? "eye" : "eye.slash")
                 }
-                .buttonStyle(.borderless)
-                .font(.caption)
-                .help(L10n.string("section.copy"))
+                .buttonStyle(BarButtonStyle())
+                .help(L10n.string("section.enabled"))
+                .accessibilityLabel(L10n.string("section.enabled"))
+                .accessibilityAddTraits(isEnabled ? .isSelected : [])
 
-                Button(action: { onPasteSection?() }) {
-                    Image(systemName: "doc.on.clipboard")
+                Button(action: onReset) {
+                    Image(systemName: "arrow.counterclockwise")
                 }
-                .buttonStyle(.borderless)
-                .font(.caption)
-                .help(L10n.string("section.paste"))
+                .buttonStyle(BarButtonStyle())
+                .help(L10n.string("section.reset"))
+                .accessibilityLabel(L10n.string("section.reset"))
             }
 
-            Button(L10n.string("common.reset"), action: onReset)
-                .buttonStyle(.borderless)
-                .font(.caption)
-                .help(L10n.string("inspector.section.reset_option_hint"))
-                .disabled(!isActive && !showsEnableToggle)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(headerBarBackground)
-        .overlay(headerBarBorder)
-        .overlay(alignment: .bottom) {
-            if isExpanded {
-                Divider()
-                    .opacity(0.35)
+            Menu {
+                menuItems
+            } label: {
+                Image(systemName: "ellipsis")
             }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .frame(width: 24)
+            .opacity(isHovering || isExpanded ? 1 : 0)
+            .help(L10n.string("section.options"))
+            .accessibilityLabel(L10n.string("section.options"))
         }
+        .font(.callout)
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .frame(height: 36)
     }
 
-    private var headerBarBackground: some View {
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(
-                Color(nsColor: .controlBackgroundColor)
-                    .opacity(isExpanded ? 0.78 : 0.52)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.accentColor.opacity(isActive ? 0.06 : 0))
-            )
-    }
-
-    private var headerBarBorder: some View {
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(Color.primary.opacity(isExpanded ? 0.1 : 0.07), lineWidth: 0.5)
+    @ViewBuilder
+    private var menuItems: some View {
+        Toggle(L10n.string("section.enabled"), isOn: Binding(get: { isEnabled }, set: { _ in onToggleEnabled() }))
+        Divider()
+        Button(L10n.string("section.copy"), action: onCopySection)
+        Button(L10n.string("section.paste"), action: onPasteSection)
+        Divider()
+        Button(L10n.string("section.reset"), action: onReset)
+            .disabled(!isActive)
     }
 }

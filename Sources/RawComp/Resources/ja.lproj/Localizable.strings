@@ -9,32 +9,25 @@
 "inspector.pipeline.raw_preview" = "RAW / プレビュー";
 "inspector.pipeline.standard" = "標準パイプライン";
 "inspector.zoom" = "拡大率";
-"inspector.rotation" = "回転";
 "inspector.exif" = "EXIF情報";
-"top_info.title" = "上部情報バー";
+"top_info.title" = "画像の上";
 "top_info.pane" = "ペイン";
 "picker.all" = "すべて";
 "picker.clear" = "クリア";
 "inspector.empty" = "画像のあるペインを選択すると、ファイル詳細とビューポート状態を確認できます。";
 
-"adjustments.title" = "比較調整";
-"adjustments.subtitle" = "読み込んだすべてのペインに適用されます。";
 "adjustments.exposure" = "露出";
 "adjustments.brightness" = "明るさ";
 "adjustments.contrast" = "コントラスト";
 "adjustments.saturation" = "彩度";
-"adjustments.detail" = "ディテール";
 "adjustments.status.neutral" = "ニュートラル";
 "adjustments.status.active" = "有効";
 
-"settings.title" = "詳細設定";
 "settings.appearance" = "外観";
 "settings.language" = "言語";
 "settings.autoupdate" = "自動更新チェックを有効にする";
-"settings.manual_update" = "手動更新";
 "settings.check_updates" = "アップデートを確認…";
 "settings.software_version" = "ソフトウェアバージョン";
-"settings.footer.available" = "テーマと言語の変更はすぐに反映されます。ローカライズ済みリソースがある場合は、その言語設定が使用されます。";
 "settings.footer.unavailable" = "このビルドでは Sparkle が設定されていないため、更新操作は利用できません。";
 "settings.version" = "バージョン %@ (Build %@)";
 "settings.theme.system" = "システムテーマ";
@@ -62,13 +55,11 @@
 "toolbar.actual_pixels" = "実ピクセル";
 "toolbar.rotate_left" = "左に回転";
 "toolbar.rotate_right" = "右に回転";
-"toolbar.advanced_settings" = "詳細設定";
 "toolbar.hide_inspector" = "インスペクタを隠す";
 "toolbar.show_inspector" = "インスペクタを表示";
 
 "error.unreadable_file" = "%@ を読み込めませんでした。";
-"error.no_decoder" = "%@ を開けるデコーダがありません。";
-"error.quicklook_failed" = "Quick Look は %@ のプレビューを生成できませんでした。";
+"error.no_decoder" = "“%@”を開けません。ファイルが壊れているか、このMacでは対応していない形式です。";
 
 "exif.camera_make" = "カメラメーカー";
 "exif.camera_model" = "カメラモデル";
@@ -89,8 +80,7 @@
 "exif.gps_longitude" = "GPS 経度";
 
 "format.ev" = "%.2f EV値";
-"format.percent" = "%dパーセント";
-"format.degrees" = "%d 度";
+"format.percent" = "%d%%";
 "format.aperture" = "絞り f/%@";
 "format.focal_length" = "焦点距離 %@ mm";
 "format.bias_ev" = "%@ EV補正";
@@ -98,7 +88,6 @@
 "format.zero_seconds" = "0 秒";
 "format.fraction_seconds" = "1/%d 秒";
 "format.seconds" = "%@ 秒";
-"format.iso" = "ISO感度 %@";
 
 "canvas.placeholder" = "比較を開始するには画像を読み込んでください。";
 
@@ -106,13 +95,8 @@
 "pane.state.loading" = "読み込み中";
 "pane.state.ready" = "準備完了";
 "pane.title" = "ペイン %d";
-"pane.empty_description" = "標準画像または RAW ファイルを読み込んで比較を開始します。";
-"pane.load_image" = "画像を読み込む";
 
 "common.unknown" = "不明";
-"common.not_available" = "該当なし";
-"common.reset" = "リセット";
-"common.done" = "完了";
 
 "layout.title" = "%d分割";
 
@@ -129,7 +113,6 @@
 /* Added from en fallback */
 "adjustments.aspect_lock" = "縦横比を固定";
 "adjustments.blacks" = "ブラック";
-"adjustments.bypass" = "すべてバイパス";
 "adjustments.bypass_hold_hint" = "\\ を押したまま原画をプレビュー。";
 "adjustments.chromatic_aberration" = "色収差";
 "adjustments.clarity" = "クラリティ";
@@ -192,13 +175,11 @@
 "compare.mode.label" = "比較モード";
 "compare.mode.lumaOnly" = "輝度のみ";
 "compare.mode.noiseEmphasis" = "ノイズ強調";
-"compare.mode.normal" = "標準";
+"compare.mode.normal" = "並べて表示";
 "compare.mode.wipe" = "ワイプ";
 "compare.reference.0" = "ペイン 1（参照）";
 "compare.reference.1" = "ペイン 2（参照）";
 "compare.reference.label" = "参照";
-"compare.wipe_drag_hint" = "比較グリッド上の仕切りをドラッグするか、スライダーを使います。";
-"compare.wipe_position" = "ワイプ位置";
 "export.default_filename" = "比較.png";
 "export.save_panel_message" = "比較グリッドを PNG または TIFF で書き出します。";
 "geometry.crop_hint" = "Option を押しながらドラッグしてクロップを設定します。";
@@ -208,24 +189,13 @@
 "histogram.display.label" = "表示";
 "histogram.display.luma" = "輝度";
 "histogram.display.rgb" = "RGB表示";
-"histogram.profile" = "プロファイル";
 "histogram.readout.delta_e" = "色差 ΔE";
-"histogram.readout.empty" = "画像上にカーソルを置いてください。";
-"histogram.readout.luma" = "輝度";
-"histogram.readout.position" = "座標";
-"histogram.readout.rgb" = "RGB値";
+"histogram.readout.empty" = "ポインタを画像に重ねるとピクセル値を表示します。";
 "histogram.sample.1x1" = "1×1 サンプル";
 "histogram.sample.3x3" = "3×3 サンプル";
 "histogram.sample.5x5" = "5×5 サンプル";
 "histogram.sample.label" = "サンプル";
 "inspector.badge.active" = "適用中";
-"inspector.compare_mode" = "比較モード";
-"inspector.crop_rect" = "クロップ";
-"inspector.geometry_flip" = "反転";
-"inspector.geometry_flip.both" = "両方";
-"inspector.geometry_flip.horizontal" = "左右反転";
-"inspector.geometry_flip.vertical" = "上下反転";
-"inspector.geometry_rotate" = "回転";
 "inspector.path" = "パス";
 "inspector.section.blackAndWhite" = "白黒";
 "inspector.section.color" = "カラー";
@@ -239,18 +209,11 @@
 "inspector.section.optics" = "オプティクス";
 "inspector.section.presence" = "プレゼンス / ディテール";
 "inspector.section.toneCurve" = "トーンカーブ";
-"optics.flat_field_note" = "キャリブレーション済みフラットは今後の RAW ワークフローで対応予定。";
 "optics.no_lens_profile" = "レンズプロファイルにはレンズEXIFが必要です。";
-"presets.copy" = "コピー";
-"presets.default" = "デフォルト";
-"presets.delete" = "%@ を削除";
-"presets.load_label" = "プリセットを読み込む";
 "presets.name_placeholder" = "プリセット名";
-"presets.paste" = "ペースト";
 "presets.save" = "プリセットを保存";
 "section.copy" = "セクションをコピー";
 "section.paste" = "セクションをペースト";
-"session.default_filename" = "比較.rawcomp";
 "session.open_panel_message" = "RawComp 比較セッションを開く。";
 "session.save_panel_message" = "レイアウト、ペイン、設定を保存。";
 "status.adjustments_copied" = "比較設定をコピーしました。";
@@ -260,7 +223,6 @@
 "status.export_failed" = "書き出しに失敗しました。";
 "status.export_no_images" = "書き出す画像が読み込まれていません。";
 "status.export_saved" = "比較を書き出しました。";
-"status.preset_default_loaded" = "デフォルトプリセットを読み込みました。";
 "status.preset_loaded" = "プリセットを読み込みました。";
 "status.preset_saved" = "プリセットを保存しました。";
 "status.section_copied" = "セクションをコピーしました。";
@@ -279,26 +241,18 @@
 "tone_curve.reset_master" = "マスターをリセット";
 "toolbar.clear_recent_sessions" = "最近のセッションを消去";
 "toolbar.export_comparison" = "比較レイアウトを書き出し";
-"toolbar.open_session" = "セッションを開く…";
-"toolbar.save_session" = "セッションを保存…";
 "toolbar.session_menu" = "セッション";
 /* Added from en fallback */
 "color.auto_balance" = "自動ホワイトバランス";
 "color.reset_basic" = "基本をリセット";
-"histogram.readout.active" = "アクティブ";
-"histogram.readout.reference" = "参照";
-"settings.export_labels" = "書き出しにペインラベルを含める";
 "settings.open_last_session" = "起動時に前回のセッションを開く";
 "status.auto_balance_applied" = "自動ホワイトバランスを適用しました。";
 "status.auto_balance_failed" = "自動ホワイトバランスに失敗しました。";
-"status.no_recent_session" = "最近のセッションがありません。";
 "status.opened_last_session" = "前回のセッションを開きました。";
-"toolbar.open_recent_session" = "最近のセッションを開く";
 /* Added from en fallback */
 "adjustments.sharpen_detail" = "シャープ詳細";
 "adjustments.sharpen_masking" = "シャープマスク";
 "compare.blink_interval" = "点滅間隔";
-"inspector.copy_path" = "パスをコピー";
 "light.auto_tone" = "自動トーン";
 "status.auto_light_applied" = "自動トーンを適用しました。";
 "status.auto_light_failed" = "自動トーンに失敗しました。";
@@ -317,3 +271,56 @@
 "tone_curve.channel.master" = "マスター";
 "tone_curve.channel.red" = "赤";
 "tone_curve.reset_rgb" = "RGBをリセット";
+
+"welcome.title" = "画像を並べて比較";
+"welcome.message" = "2〜6枚の写真をここにドロップするか、Macから開いてください。JPEG、PNG、HEIC、ほとんどのカメラRAWに対応しています。";
+"welcome.recent" = "最近のセッション";
+"menu.open_images" = "画像を開く…";
+"menu.open_session" = "セッションを開く…";
+"menu.save_session" = "セッションを保存…";
+"menu.open_recent" = "最近使った項目を開く";
+"menu.export" = "比較を書き出す…";
+"menu.compare" = "比較";
+"toolbar.layout" = "レイアウト";
+"toolbar.session" = "セッション";
+"toolbar.link" = "画像を連動して動かす";
+"toolbar.info" = "画像情報";
+"compare.short.normal" = "並べて表示";
+"compare.short.wipe" = "ワイプ";
+"compare.short.blink" = "ブリンク";
+"compare.short.absoluteDifference" = "差分";
+"compare.short.deltaE" = "ΔE";
+"compare.short.lumaOnly" = "輝度";
+"compare.short.clippingOverlay" = "白飛び・黒つぶれ";
+"compare.short.falseColor" = "疑似カラー";
+"compare.short.edgeMap" = "エッジ";
+"compare.short.noiseEmphasis" = "ノイズ";
+"compare.needs_two_panes" = "この表示を使うには2画面レイアウトに切り替えてください。";
+"compare.swap" = "画像1と2を入れ替える";
+"compare.next_mode" = "次の比較モード";
+"compare.previous_mode" = "前の比較モード";
+"pane.drop_hint" = "ここに画像をドロップ";
+"pane.choose_image" = "画像を選択…";
+"pane.actions" = "画像の操作";
+"pane.replace" = "画像を置き換える…";
+"pane.reveal" = "Finderに表示";
+"pane.copy_path" = "パスをコピー";
+"pane.remove" = "比較から取り除く";
+"inspector.tab.adjust" = "調整";
+"inspector.tab.info" = "情報";
+"adjustments.show_original" = "オリジナルを表示";
+"adjustments.reset_all" = "すべての調整をリセット";
+"presets.menu" = "プリセット";
+"presets.save_as" = "プリセットとして保存…";
+"presets.delete_menu" = "プリセットを削除";
+"presets.copy_all" = "すべての調整をコピー";
+"presets.paste_all" = "調整をペースト";
+"section.options" = "セクションのオプション";
+"section.enabled" = "このセクションを適用";
+"section.reset" = "セクションをリセット";
+"slider.reset_hint" = "ダブルクリックでリセット";
+"histogram.clip.toggle_hint" = "クリックすると画像内の白飛び・黒つぶれを表示します。";
+"histogram.options" = "ヒストグラムのオプション";
+"zoom.fit" = "全体表示";
+"common.cancel" = "キャンセル";
+"common.save" = "保存";
