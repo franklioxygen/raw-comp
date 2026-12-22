@@ -43,7 +43,8 @@ enum ColorBalanceEstimator {
         let neutral = (red + green + blue) / 3
 
         let temperature = clamp((red - blue) * 0.55, lower: -100, upper: 100)
-        let tint = clamp((green - neutral) * 0.7, lower: -100, upper: 100)
+        // Positive tint pushes the image toward green, so a green cast needs a negative value.
+        let tint = clamp((neutral - green) * 0.7, lower: -100, upper: 100)
         return (temperature, tint)
     }
 

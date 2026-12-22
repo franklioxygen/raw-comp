@@ -55,8 +55,9 @@ enum ExifMetadataFormatter {
             break
         }
 
-        if value.rounded() == value {
-            return String(Int64(value))
+        // `exactly:` also rejects the infinities and NaNs that malformed EXIF rationals produce.
+        if let integer = Int64(exactly: value) {
+            return String(integer)
         }
 
         return formatDecimal(value, maxFractionDigits: 3)
@@ -86,8 +87,9 @@ enum ExifMetadataFormatter {
             return style == .english ? "0 s" : L10n.string("format.zero_seconds")
         }
 
-        if seconds < 1 {
-            let denominator = Int((1 / seconds).rounded())
+        let reciprocal = (1 / seconds).rounded()
+        // Cameras write 0.6 s or 0.8 s as decimals; only use a fraction when it is accurate.
+        if seconds < 1, let denominator = Int(exactly: reciprocal), abs(seconds * reciprocal - 1) < 0.08 {
             return style == .english ? "1/\(denominator) s" : L10n.string("format.fraction_seconds", denominator)
         }
 
@@ -247,8 +249,12 @@ actor ImageLoader {
 
     private func makeMetadata(url: URL, source: CGImageSource?, rawHint: Bool) -> ImageMetadata {
         let properties = source.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] } ?? [:]
-        let pixelWidth = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
-        let pixelHeight = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
+        let storedWidth = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
+        let storedHeight = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
+        // Orientations 5...8 swap the axes; report the size the user actually sees.
+        let swapsAxes = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+        let pixelWidth = swapsAxes ? storedHeight : storedWidth
+        let pixelHeight = swapsAxes ? storedWidth : storedHeight
         let colorModel = properties[kCGImagePropertyColorModel] as? String
         let profileName = properties[kCGImagePropertyProfileName] as? String
         let fileType = source
@@ -291,8 +297,8 @@ actor ImageLoader {
             ("flash", "exif.flash", exif[kCGImagePropertyExifFlash]),
             ("software", "exif.software", tiff[kCGImagePropertyTIFFSoftware]),
             ("artist", "exif.artist", tiff[kCGImagePropertyTIFFArtist]),
-            ("gps_latitude", "exif.gps_latitude", gps[kCGImagePropertyGPSLatitude]),
-            ("gps_longitude", "exif.gps_longitude", gps[kCGImagePropertyGPSLongitude])
+            ("gps_latitude", "exif.gps_latitude", signedCoordinate(gps[kCGImagePropertyGPSLatitude], reference: gps[kCGImagePropertyGPSLatitudeRef])),
+            ("gps_longitude", "exif.gps_longitude", signedCoordinate(gps[kCGImagePropertyGPSLongitude], reference: gps[kCGImagePropertyGPSLongitudeRef]))
         ]
 
         return candidates.compactMap { id, labelKey, value in
@@ -306,6 +312,16 @@ actor ImageLoader {
             let overlayText = formatMetadataValue(value, id: id, style: .english) ?? text
             return ImageMetadataField(id: id, labelKey: labelKey, value: text, overlayValue: overlayText)
         }
+    }
+
+    /// EXIF stores unsigned coordinates plus an N/S/E/W reference; south and west are negative.
+    private func signedCoordinate(_ value: Any?, reference: Any?) -> Any? {
+        guard let degrees = (value as? NSNumber)?.doubleValue, let reference = reference as? String else {
+            return value
+        }
+
+        let isNegative = ["S", "W"].contains(reference.uppercased())
+        return NSNumber(value: isNegative ? -abs(degrees) : degrees)
     }
 
     private func formatMetadataValue(

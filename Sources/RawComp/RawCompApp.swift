@@ -36,6 +36,9 @@ struct RawCompApp: App {
         }
         .windowResizability(.contentMinSize)
         .commands {
+            // There is one shared workspace; a second window would only mirror and fight over it.
+            CommandGroup(replacing: .newItem) {}
+
             CommandGroup(after: .saveItem) {
                 Button(L10n.string("toolbar.save_session"), action: workspaceStore.saveSessionToFile)
                     .keyboardShortcut("s", modifiers: [.command, .shift])

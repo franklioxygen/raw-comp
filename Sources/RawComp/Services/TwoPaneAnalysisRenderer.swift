@@ -5,6 +5,9 @@ import Foundation
 actor TwoPaneAnalysisRenderer {
     static let shared = TwoPaneAnalysisRenderer()
 
+    /// ΔE shown as pure white at an analysis gain of 1.
+    private static let deltaEAtWhite: CGFloat = 25
+
     private let context = CIContext()
     private let fallbackColorSpace = CGColorSpace(name: CGColorSpace.sRGB)
 
@@ -72,18 +75,8 @@ actor TwoPaneAnalysisRenderer {
 
         filter.setValue(left, forKey: kCIInputImageKey)
         filter.setValue(right, forKey: "inputImage2")
-        guard var output = filter.outputImage else {
-            return left
-        }
-
-        if gain != 1, let controls = CIFilter(name: "CIColorControls") {
-            controls.setValue(output, forKey: kCIInputImageKey)
-            controls.setValue((gain - 1) * 0.35, forKey: kCIInputBrightnessKey)
-            controls.setValue(gain, forKey: kCIInputContrastKey)
-            output = controls.outputImage ?? output
-        }
-
-        return output
+        // A plain multiplier: identical pixels stay black and small differences grow with gain.
+        return filter.outputImage?.scaledRGB(by: gain) ?? left
     }
 
     private func applyDeltaE(_ left: CIImage, _ right: CIImage, gain: Double) -> CIImage {
@@ -93,17 +86,8 @@ actor TwoPaneAnalysisRenderer {
 
         filter.setValue(left, forKey: kCIInputImageKey)
         filter.setValue(right, forKey: "inputImage2")
-        guard var output = filter.outputImage else {
-            return left
-        }
-
-        if gain != 1, let controls = CIFilter(name: "CIColorControls") {
-            controls.setValue(output, forKey: kCIInputImageKey)
-            controls.setValue(gain, forKey: kCIInputContrastKey)
-            output = controls.outputImage ?? output
-        }
-
-        return output
+        // The filter outputs raw ΔE units (0...100+), so map them into the displayable range.
+        return filter.outputImage?.scaledRGB(by: gain / Self.deltaEAtWhite) ?? left
     }
 
     private func applyWipe(_ left: CIImage, _ right: CIImage, position: Double) -> CIImage {
@@ -126,8 +110,9 @@ actor TwoPaneAnalysisRenderer {
             return left
         }
 
-        blend.setValue(right, forKey: kCIInputImageKey)
-        blend.setValue(left, forKey: kCIInputBackgroundImageKey)
+        // The mask is white left of the divider, where the left pane belongs.
+        blend.setValue(left, forKey: kCIInputImageKey)
+        blend.setValue(right, forKey: kCIInputBackgroundImageKey)
         blend.setValue(mask, forKey: kCIInputMaskImageKey)
         return blend.outputImage ?? left
     }

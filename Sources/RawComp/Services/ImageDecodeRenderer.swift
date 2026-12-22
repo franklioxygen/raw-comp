@@ -33,7 +33,7 @@ actor ImageDecodeRenderer {
         let source = CGImageSourceCreateWithURL(url as CFURL, nil)
         let raster: DecodedRaster
         if isRAW {
-            if let preview = try await decodePreview(url: url, source: source) {
+            if let preview = try? await decodePreview(url: url, source: source) {
                 raster = DecodedRaster(cgImage: preview, isPreview: true)
             } else if let full = decodeFull(source: source) {
                 raster = DecodedRaster(cgImage: full, isPreview: false)
@@ -119,7 +119,9 @@ actor ImageDecodeRenderer {
             return nil
         }
 
-        return WorkingColorSpace.sRGBCGImage(from: image)
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let orientation = properties?[kCGImagePropertyOrientation] as? Int ?? 1
+        return WorkingColorSpace.sRGBCGImage(from: image, orientation: orientation)
     }
 
     private func decodePreview(url: URL, source: CGImageSource?) async throws -> CGImage? {

@@ -34,3 +34,21 @@ struct ComparisonSessionDocument: Codable, Sendable {
         return migrated
     }
 }
+
+extension ComparisonSessionDocument {
+    /// Fields missing from older or hand-edited files fall back to their defaults.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            version: try container.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion,
+            layout: try container.decodeIfPresent(ComparisonLayout.self, forKey: .layout) ?? .two,
+            linkMode: try container.decodeIfPresent(LinkMode.self, forKey: .linkMode) ?? .synced,
+            adjustments: try container.decodeIfPresent(ComparisonAdjustmentValues.self, forKey: .adjustments)
+                ?? ComparisonAdjustmentValues(),
+            inspector: try container.decodeIfPresent(InspectorPresentationState.self, forKey: .inspector),
+            opticsByFilePath: try container.decodeIfPresent([String: OpticsAdjustments].self, forKey: .opticsByFilePath)
+                ?? [:],
+            panes: try container.decode([PaneSessionState].self, forKey: .panes)
+        )
+    }
+}

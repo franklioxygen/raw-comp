@@ -20,6 +20,10 @@ struct ImageHistogram: Equatable, Sendable {
 }
 
 enum HistogramComputer {
+    /// 8-bit levels at which a pixel counts as clipped; the clipping overlay uses the same ones.
+    static let highlightClipLevel = 252
+    static let shadowClipLevel = 3
+
     static func compute(from cgImage: CGImage, maxSampleDimension: Int = 512) -> ImageHistogram {
         let width = cgImage.width
         let height = cgImage.height
@@ -31,27 +35,10 @@ enum HistogramComputer {
         let sampleWidth = max(1, Int(Double(width) * scale))
         let sampleHeight = max(1, Int(Double(height) * scale))
 
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bytesPerPixel = 4
-        let bytesPerRow = sampleWidth * bytesPerPixel
-        var data = [UInt8](repeating: 0, count: sampleHeight * bytesPerRow)
-
-        guard
-            let context = CGContext(
-                data: &data,
-                width: sampleWidth,
-                height: sampleHeight,
-                bitsPerComponent: 8,
-                bytesPerRow: bytesPerRow,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-            )
-        else {
+        guard let data = RasterBytes.rgbx(from: cgImage, width: sampleWidth, height: sampleHeight) else {
             return ImageHistogram()
         }
-
-        context.interpolationQuality = .medium
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleWidth, height: sampleHeight))
 
         var histogram = ImageHistogram()
         let pixelCount = sampleWidth * sampleHeight
@@ -71,10 +58,10 @@ enum HistogramComputer {
             histogram.blue[blue] += 1
             histogram.luma[luma] += 1
 
-            if red >= 252 || green >= 252 || blue >= 252 {
+            if max(red, green, blue) >= highlightClipLevel {
                 histogram.highlightClipCount += 1
             }
-            if red <= 3 && green <= 3 && blue <= 3 {
+            if max(red, green, blue) <= shadowClipLevel {
                 histogram.shadowClipCount += 1
             }
         }

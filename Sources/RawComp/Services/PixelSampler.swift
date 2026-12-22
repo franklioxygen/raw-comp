@@ -32,26 +32,10 @@ enum PixelSampler {
 
         let tileWidth = tile.width
         let tileHeight = tile.height
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bytesPerPixel = 4
-        let bytesPerRow = tileWidth * bytesPerPixel
-        var data = [UInt8](repeating: 0, count: tileHeight * bytesPerRow)
-
-        guard
-            let context = CGContext(
-                data: &data,
-                width: tileWidth,
-                height: tileHeight,
-                bitsPerComponent: 8,
-                bytesPerRow: bytesPerRow,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-            )
-        else {
+        guard let data = RasterBytes.rgbx(from: tile, width: tileWidth, height: tileHeight) else {
             return .empty
         }
-
-        context.draw(tile, in: CGRect(x: 0, y: 0, width: tileWidth, height: tileHeight))
 
         var redTotal = 0
         var greenTotal = 0

@@ -13,11 +13,12 @@ enum LightToneEstimator {
         let targetMedian = 128.0
         let exposureEV = clamp((targetMedian - Double(median)) / 64.0 * 0.75, lower: -2, upper: 2)
 
+        // The gamma filter raises to this power: above 1 darkens, below 1 brightens.
         var gamma = 1.0
         if histogram.hasHighlightClipping {
-            gamma = 0.92
-        } else if histogram.hasShadowClipping {
             gamma = 1.08
+        } else if histogram.hasShadowClipping {
+            gamma = 0.92
         }
 
         return (exposureEV, gamma)

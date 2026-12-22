@@ -58,7 +58,7 @@ import Testing
     let height = 2
     let bytesPerRow = width * 4
     var pixels = [UInt8](repeating: 0, count: height * bytesPerRow)
-    let topRow = height - 1
+    let topRow = 0
     pixels[topRow * bytesPerRow] = 255
     pixels[(topRow * bytesPerRow) + 3] = 255
 
@@ -694,7 +694,7 @@ import Testing
     let height = 2
     let bytesPerRow = width * 4
     var pixels = [UInt8](repeating: 0, count: height * bytesPerRow)
-    let topRow = height - 1
+    let topRow = 0
     pixels[topRow * bytesPerRow] = 255
     pixels[(topRow * bytesPerRow) + 3] = 255
 
@@ -748,7 +748,8 @@ private func samplePixel(
 
     let bytesPerRow = image.bytesPerRow
     let bytesPerPixel = max(image.bitsPerPixel / max(image.bitsPerComponent, 1), 4)
-    let row = max(image.height - 1 - yFromTop, 0)
+    // The first row in memory is the top row of the image.
+    let row = yFromTop
     let offset = (row * bytesPerRow) + (x * bytesPerPixel)
     guard offset + 3 < CFDataGetLength(data) else {
         return (0, 0, 0, 0)
