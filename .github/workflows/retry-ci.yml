@@ -1,0 +1,53 @@
+name: Retry without a runner
+
+# GitHub cancels a job that has waited 15 minutes for a machine ("The job was not acquired by Runner"),
+# which happens often on macOS. This starts such jobs again, up to five times. It leaves a run alone if
+# any of its jobs failed for another reason. A job that never got a machine has done nothing yet, so
+# starting it again is safe for releases and App Store uploads too.
+#
+# GitHub uses this file from the default branch only. It checks out no code.
+
+on:
+  workflow_run:
+    workflows: ["CI", "Release", "App Store"]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    name: Retry
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start jobs that got no machine again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+
+          jobs="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --paginate \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .id')"
+          if [ -z "$jobs" ]; then
+            echo "No job failed."
+            exit 0
+          fi
+
+          for job in $jobs; do
+            messages="$(gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message')"
+            if [[ "$messages" != *"not acquired by Runner"* ]]; then
+              echo "Job $job failed for another reason."
+              exit 0
+            fi
+          done
+
+          gh run rerun "$RUN_ID" --repo "$REPO" --failed

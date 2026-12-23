@@ -20,12 +20,38 @@ Usage: ./scripts/app-store.sh check|export|upload
 
 export and upload use the Apple account that is signed in to Xcode. They register the bundle
 identifier and create certificates and profiles in that account when they are missing.
+
+To use an App Store Connect API key instead, as the App Store workflow does, set all of:
+  ASC_API_KEY_PATH    Absolute path of the AuthKey_<key ID>.p8 file
+  ASC_API_KEY_ID      Key ID
+  ASC_API_ISSUER_ID   Issuer ID
 USAGE
 }
 
 fail() {
   printf 'error: %s\n' "$1" >&2
   exit 1
+}
+
+# Fills PROVISIONING_ARGS with what xcodebuild needs to sign for the App Store.
+prepare_provisioning() {
+  local name
+
+  PROVISIONING_ARGS=(-allowProvisioningUpdates)
+  if [[ -z "${ASC_API_KEY_PATH:-}${ASC_API_KEY_ID:-}${ASC_API_ISSUER_ID:-}" ]]; then
+    return
+  fi
+
+  for name in ASC_API_KEY_PATH ASC_API_KEY_ID ASC_API_ISSUER_ID; do
+    [[ -n "${!name:-}" ]] || fail "$name is not set."
+  done
+  [[ -f "$ASC_API_KEY_PATH" ]] || fail "There is no API key file at ASC_API_KEY_PATH."
+
+  PROVISIONING_ARGS+=(
+    -authenticationKeyPath "$ASC_API_KEY_PATH"
+    -authenticationKeyID "$ASC_API_KEY_ID"
+    -authenticationKeyIssuerID "$ASC_API_ISSUER_ID"
+  )
 }
 
 archive() {
@@ -83,7 +109,7 @@ export_archive() {
     -archivePath "$ARCHIVE_PATH" \
     -exportOptionsPlist "$options" \
     -exportPath "$OUTPUT_DIR" \
-    -allowProvisioningUpdates
+    "${PROVISIONING_ARGS[@]}"
 }
 
 case "${1:-}" in
@@ -93,7 +119,8 @@ case "${1:-}" in
     printf 'The archive is ready for the App Store, apart from its signature.\n'
     ;;
   export | upload)
-    archive -allowProvisioningUpdates
+    prepare_provisioning
+    archive "${PROVISIONING_ARGS[@]}"
     verify_archive
     export_archive "$1"
     ;;

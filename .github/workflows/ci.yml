@@ -31,42 +31,38 @@ jobs:
       - name: Check shell scripts
         run: shellcheck --severity=warning scripts/*.sh
 
-  test:
-    name: Test (Xcode ${{ matrix.xcode }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # The oldest compiler the package supports, and the newest one on this runner.
-        xcode: ["16.4", "26.3"]
-    # Not macos-latest: jobs for it have waited for a free machine until GitHub cancelled them.
+  macos:
+    name: Test, package and App Store build
+    # One job for everything that needs a Mac. GitHub is short of these machines and cancels a job that
+    # has waited 15 minutes for one, so with a job per task hardly any run got all of its machines.
+    # retry-ci.yml starts the job again when that happens.
+    # Not macos-latest: its jobs were cancelled in the same way.
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
-      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Show toolchain
-        run: swift --version
-
-      - name: Build
-        run: swift build --build-tests
-
-      - name: Test
-        run: swift test --skip-build
-
-  package:
-    name: Package and launch
-    # Same runner, Xcode and commands as the release workflow, so problems show up before a tag is
-    # pushed. Change them together.
-    runs-on: macos-15
-    timeout-minutes: 20
-    env:
+      # The release and App Store workflows use the same runner, Xcode and commands, so problems show up
+      # before a tag is pushed. Change them together.
       DEVELOPER_DIR: /Applications/Xcode_26.3.app
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build archive
+      # Each check runs even if an earlier one failed, so one run shows every problem.
+      - name: Test (Xcode 16.4, the oldest supported compiler)
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_16.4.app
+        run: |
+          swift --version
+          swift test --scratch-path .build/test-oldest
+
+      - name: Test (Xcode 26.3)
+        if: ${{ !cancelled() }}
+        run: |
+          swift --version
+          swift test --scratch-path .build/test-newest
+
+      - name: Package and launch
+        id: package
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild \
             -scheme RawComp \
@@ -75,31 +71,18 @@ jobs:
             -derivedDataPath .build/archive-derived \
             -quiet \
             archive
-
-      - name: Package app
-        run: ./scripts/package-app.sh
-
-      - name: Launch the packaged app
-        run: ./scripts/smoke-test-app.sh dist/RawComp.app
-
-      - name: Package disk image
-        run: ./scripts/package-dmg.sh
+          ./scripts/package-app.sh
+          ./scripts/smoke-test-app.sh dist/RawComp.app
+          ./scripts/package-dmg.sh
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         with:
           name: RawComp-${{ github.event.pull_request.number || github.ref_name }}
           path: dist/*.dmg
           if-no-files-found: error
           retention-days: 7
 
-  app-store:
-    name: Mac App Store build
-    runs-on: macos-15
-    timeout-minutes: 20
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Archive and verify
+      - name: Mac App Store build
+        if: ${{ !cancelled() }}
         run: ./scripts/app-store.sh check

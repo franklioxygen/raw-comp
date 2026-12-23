@@ -1,0 +1,71 @@
+name: App Store
+
+# Signs the Mac App Store build and, if asked to, uploads it to App Store Connect. Run it by hand
+# from main or a release tag. Submitting a build for review is done in App Store Connect.
+#
+# Required secrets, from an App Store Connect API key with the Admin role (Xcode needs that role to
+# sign with a distribution certificate that Apple keeps):
+#   ASC_API_KEY_ID         Key ID
+#   ASC_API_ISSUER_ID      Issuer ID
+#   ASC_API_KEY_P8_BASE64  The AuthKey_<key ID>.p8 file, encoded with base64
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "export: only sign, to test the setup. upload: also send the build to App Store Connect"
+        required: true
+        type: choice
+        options:
+          - export
+          - upload
+        default: export
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-store
+  cancel-in-progress: false
+
+jobs:
+  app-store:
+    name: Sign and ${{ inputs.action }}
+    # Same runner and Xcode as ci.yml: a build is made the way it was checked.
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Write API key
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+        run: |
+          for name in ASC_API_KEY_ID ASC_API_ISSUER_ID ASC_API_KEY_P8_BASE64; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is not set"
+              exit 1
+            fi
+          done
+
+          umask 077
+          printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          if ! grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/AuthKey.p8"; then
+            echo "::error::Secret ASC_API_KEY_P8_BASE64 is not a base64-encoded .p8 file"
+            exit 1
+          fi
+
+      - name: Archive, verify and ${{ inputs.action }}
+        env:
+          ACTION: ${{ inputs.action }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: ASC_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" ./scripts/app-store.sh "$ACTION"
+
+      - name: Remove API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

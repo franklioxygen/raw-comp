@@ -12,6 +12,22 @@ Texts and answers for App Store Connect. Limits: name and subtitle 30 characters
 
 The version comes from `Sources/RawComp/Info.plist`, which `scripts/release.sh` bumps. App Store Connect accepts each build number once.
 
+### With GitHub Actions
+
+The **App Store** workflow runs the same script on GitHub. It needs three repository secrets from an App Store Connect API key with the Admin role:
+
+| Secret | Value |
+| --- | --- |
+| `ASC_API_KEY_ID` | Key ID |
+| `ASC_API_ISSUER_ID` | Issuer ID |
+| `ASC_API_KEY_P8_BASE64` | The `.p8` file, encoded with `base64` |
+
+1. Run it with `export`. This signs the build without uploading it, and registers the bundle ID if it is new.
+2. Create the app in App Store Connect with the values below. The bundle ID can only be chosen there once it is registered.
+3. Run it with `upload`.
+
+Each run adds a development certificate named "Created via API" to the developer account. Revoke old ones from time to time, because Apple limits their number.
+
 ## App information
 
 | Field | Value |
